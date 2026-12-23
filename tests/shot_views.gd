@@ -7,6 +7,7 @@ extends Node
 ## three-quarter view of the shooter), so the jump's height and the trunk's
 ## lean read against the floor and the background.
 ##   godot --fixed-fps 60 --path . res://tests/shot_views.tscn -- tag=before [all] [views=side,front,game]
+## yard: use the outdoor venue. release: capture only the release frame.
 ## all: every frame 0-96 instead of every sixth (stills).
 ## movie: no pausing; the side camera stays current and the shot just plays.
 ## For video, record with Movie Maker, which captures every frame at a fixed rate:
@@ -27,6 +28,8 @@ func _ready() -> void:
 	var frames: Array[int] = FRAMES
 	var views: PackedStringArray = PackedStringArray(["game", "side", "front"])
 	for a in OS.get_cmdline_user_args():
+		if a == "release":
+			frames = [RELEASE_AT]
 		if a == "all":
 			frames = []
 			for f in FRAMES.back() + 1:
@@ -38,7 +41,10 @@ func _ready() -> void:
 	GameState.reset()
 	GameState.look_id = "look_a"
 	CourtGame.auto_play = false
-	var court: Node3D = CourtScene.instantiate()
+	var scene := CourtScene
+	if "yard" in OS.get_cmdline_user_args():
+		scene = load("res://scenes/yard/yard.tscn") as PackedScene
+	var court: Node3D = scene.instantiate()
 	court.scenario = CourtGame.demo_scenario()
 	court.process_mode = Node.PROCESS_MODE_PAUSABLE  # the runner keeps going while the game is paused
 	add_child(court)

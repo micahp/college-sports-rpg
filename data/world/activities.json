@@ -397,6 +397,36 @@
             "coach_interest": 2
           },
           "reaction": "The run is faster than anything from high school. You hold your own, a couple of buckets, one chase-down block that gets an 'OHHH' from the sideline. Somebody in a North Valley polo watches the last game from the doorway, says nothing, and leaves."
+        },
+        {
+          "id": "yard_run",
+          "label": "The Yard · Play 5-on-5",
+          "periods": [
+            "afternoon",
+            "evening"
+          ],
+          "days": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "tags": [
+            "grind"
+          ],
+          "duration_blocks": 1,
+          "requirements": {
+            "energy_min": 30
+          },
+          "effects": {
+            "basketball_skill": 6,
+            "athleticism": 3,
+            "energy": -20,
+            "coach_interest": 1
+          },
+          "reaction": "You catch your breath by the fence."
         }
       ]
     },

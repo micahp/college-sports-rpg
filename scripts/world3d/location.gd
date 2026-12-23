@@ -338,7 +338,18 @@ func _on_choice_made(choice: Dictionary) -> void:
 		return
 	var bonus: Dictionary = {}
 	var bonus_text: String = ""
-	if choice.has("minigame"):
+	if choice.get("id") == "yard_run":
+		var stats := await _run_yard()
+		var line := "King taps his wrist. “Next time, we close it out.”"
+		if stats.margin > 0:
+			line = "King grins. “Football can wait. You’re on my five tomorrow.”"
+			bonus["coach_interest"] = 2
+		elif stats.margin < 0:
+			line = "King flips you the ball. “You want a rematch? Bring your own five.”"
+		choice = choice.duplicate(true)
+		choice["reaction"] = "Gold %d – Navy %d  ·  %d PTS  ·  %d AST\n%s" % [
+			stats.team_score, stats.opp_score, stats.pts, stats.ast, line]
+	elif choice.has("minigame"):
 		ui.card.visible = false
 		var kind: String = str(choice["minigame"])
 		var result: Dictionary = await run_minigame(kind)
@@ -356,6 +367,37 @@ func _on_choice_made(choice: Dictionary) -> void:
 	await ui.card.finished
 	if int(outcome["duration"]) > 0:
 		await _pass_time(int(outcome["duration"]))
+
+
+## Keep the gym camera, lights and input dormant until the final whistle.
+func _run_yard() -> Dictionary:
+	busy = true
+	ui.card.hide()
+	ui.hide()
+	hide()
+	var old_mode := process_mode
+	process_mode = Node.PROCESS_MODE_DISABLED
+	var host := SubViewportContainer.new()
+	host.name = "YardHost"
+	host.stretch = true
+	host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(get_viewport().get_visible_rect().size)
+	viewport.own_world_3d = true
+	viewport.audio_listener_enable_2d = true
+	viewport.audio_listener_enable_3d = true
+	host.add_child(viewport)
+	get_tree().root.add_child(host)
+	var court := preload("res://scenes/yard/yard.tscn").instantiate()
+	viewport.add_child(court)
+	var result: Dictionary = await court.finished
+	host.queue_free()
+	await host.tree_exited
+	process_mode = old_mode
+	show()
+	ui.show()
+	busy = false
+	return result
 
 
 func _pass_time(blocks: int) -> void:

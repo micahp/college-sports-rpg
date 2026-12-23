@@ -220,7 +220,7 @@ func _ready() -> void:
 	_opp_score = int(scenario.get("opp_score", 0))
 	_team = scenario.get("team", {"short": "NVS", "off": 55, "def": 55})
 	_opp = scenario.get("opponent", {})
-	Arena.new().build(self)
+	_build_arena()
 	_build_actors()
 	_build_ball()
 	_build_ui()
@@ -235,6 +235,10 @@ func _ready() -> void:
 	_reset_positions("half")
 	_give_ball(_user)  # in his hands from the first frame, never loose at centre court
 	_refresh_scoreboard()
+
+
+func _build_arena() -> void:
+	Arena.new().build(self)
 
 
 static func demo_scenario() -> Dictionary:

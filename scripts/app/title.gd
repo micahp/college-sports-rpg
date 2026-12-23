@@ -6,6 +6,8 @@ extends Control
 const BACKGROUND: String = "res://assets/branding/title_bg.png"
 const PORTRAIT_DIR: String = "res://assets/portraits/"
 
+static var _yard_link_used := false
+
 var _main: Control
 var _create: Control
 var _name_edit: LineEdit
@@ -20,6 +22,10 @@ var _start_button: Button
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	Game.in_game = false
+	if not _yard_link_used and _wants("yard"):
+		_yard_link_used = true
+		_open_yard()
+		return
 	if _wants("defenderlab"):
 		get_tree().change_scene_to_file.call_deferred("res://scenes/court/defender_lab.tscn")
 		return
@@ -58,6 +64,11 @@ func _ready() -> void:
 	_main = _build_main()
 	_create = _build_create()
 	_create.visible = false
+
+
+func _open_yard() -> void:
+	GameState.look_id = "look_a"
+	get_tree().change_scene_to_file.call_deferred("res://scenes/yard/yard.tscn")
 
 
 func _wants(flag: String) -> bool:
@@ -143,6 +154,10 @@ func _build_main() -> Control:
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	note.text = _save_summary() if has_save else "No saved game yet"
 	col.add_child(note)
+	var yard := UIKit.button("After Practice  ·  The Yard", false, 52)
+	yard.name = "PlayYard"
+	yard.pressed.connect(_open_yard)
+	col.add_child(yard)
 	return center
 
 
