@@ -135,3 +135,47 @@ engine to lift the body. The court never does, so the feet tuck 0.5-0.66 m up
 under hips that stay at standing height and the player looks like he sinks to
 the floor. `tests/leg_trace.tscn` prints hip height, knee flex and foot height
 after every modifier, per frame.
+
+## Varsity athlete and jump shot
+
+For the offensive JumpShot the animation graph owns the trunk, both arms
+and hands from gather through landing. The sole wrist exception is the
+existing right-hand release goal after launch. Arm IK, elbow reconstruction
+and arm clearance relinquish the pose at the start of the action. The
+defender uses the same jump legs with independently controlled contest
+arms. Both fade out any previous crouch over SHOT_FADE_IN. The existing
+foot controls and grounding limits remain in force.
+
+The graph enters Idle at setup before taking a gait request. During braking
+the active gait owns the last stride, including a defensive shuffle, until
+the idle blend. This avoids inserting forward walking into a lateral stop.
+
+For Look A on campus, the normalized skeleton plays UAL Idle, Walk,
+Idle_Talking and interaction clips, plus CMU Run. UAL uses a different
+neutral skull and shoe pitch on this skeleton. At load the private clip
+copies rebase only Head and both Foot rotations by -29 degrees in rest
+space. No run keys or shared animations are rewritten. Playback follows
+distance after collision, with calibrated speeds of 0.98 and 3.32 m/s.
+The court version binds the original mesh to the existing student rig,
+including Foot.L/R shoe controls. It does not change court bone lengths.
+
+### Reproduction
+
+Use Godot at 60 fixed frames per second after importing. The campus test
+writes a career save. Use a new data directory.
+
+```sh
+mkdir -p build
+godot --headless --fixed-fps 60 res://tests/stride.tscn
+godot --headless --fixed-fps 60 res://tests/court_runtime_qa.tscn -- debug
+godot --headless --fixed-fps 60 res://tests/clip_fidelity.tscn
+godot --fixed-fps 60 --write-movie build/shot.avi res://tests/shot_views.tscn -- movie front fixed
+godot --fixed-fps 60 --write-movie build/play.avi res://tests/live_possession.tscn -- cut
+XDG_DATA_HOME="$(mktemp -d)" godot --fixed-fps 60 --write-movie build/quad.avi res://tests/campus_run.tscn -- isolated
+```
+
+The stride check uses a low left ankle (below 14.5 cm) as a contact
+proxy. It requires eight samples per gait, median absolute longitudinal
+speed below 0.6 m/s, distinct walking and running speeds and a full stop.
+The original controller failed at 3.4 m/s in both phases, with medians of
+1.74 and 2.32 m/s. This measures straight travel, not pivot slip.

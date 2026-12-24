@@ -42,6 +42,8 @@ func _ready() -> void:
 	court.scenario = CourtGame.demo_scenario()
 	court.process_mode = Node.PROCESS_MODE_PAUSABLE  # the runner keeps going while the game is paused
 	add_child(court)
+	if "fixed" in OS.get_cmdline_user_args():
+		court._rng.seed = 71
 	while court._phase != CourtGame.Phase.LIVE:
 		await get_tree().physics_frame
 	court._catch_grace = 99.0
@@ -74,7 +76,10 @@ func _ready() -> void:
 	front.global_position = chest + (user.facing() * 0.8 + user.right() * 0.6).normalized() * 4.2 + Vector3.UP * 0.3
 	front.look_at(chest + Vector3.UP * 0.25, Vector3.UP)
 	if OS.get_cmdline_user_args().has("movie"):
-		side.make_current()
+		if "front" in OS.get_cmdline_user_args():
+			front.make_current()
+		else:
+			side.make_current()
 		court._begin_shot()
 		for frame in range(1, FRAMES.back() + 1):
 			await get_tree().physics_frame

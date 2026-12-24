@@ -196,6 +196,9 @@ func setup(_model_key: String, colors: Dictionary, hair: int = 0, bulk: float = 
 	if sk != null:
 		_normalise_height(sk)  # before anything measures the limbs (reach, feet, arms)
 		CourtPlayerModel.balance_idle_once(sk)  # the Idle clip, solved on this rest pose
+		# Start the graph in a real pose before the first transition.
+		_tree.set("parameters/gait/transition_request", "Idle")
+		_tree.advance(0.0)
 		_crouch = Crouch.new()
 		sk.add_child(_crouch)
 		# Feet first: lift any foot the animation leaves under the floor.
@@ -277,6 +280,9 @@ func stop() -> void:
 ## Called once per frame by the game after movement and pose goals.
 func animate(delta: float) -> void:
 	_swipe_time = maxf(0.0, _swipe_time - delta)
+	# The contest reuses JumpShot legs but keeps its own arm controller.
+	var jumping := _action_time > 0.0 and _act_node != null and _act_node.animation == &"JumpShot"
+	var shooting := jumping and team == 0
 	var swipe_chain_active: bool = mocap_swipe_active or _swipe_time > 0.0
 	var swipe_pose_weight: float = 0.0
 	if _swipe_duration > 0.0 and _swipe_elapsed < _swipe_duration + SWIPE_BLEND_OUT:
@@ -323,7 +329,10 @@ func animate(delta: float) -> void:
 	var crouch_want: float = 0.55 if stance and (_gait == "Idle" or _gait == "Backpedal") else 0.0
 	if crouch_goal >= 0.0:
 		crouch_want = crouch_goal
-	_crouch_now = move_toward(_crouch_now, crouch_want, delta * (6.0 if crouch_goal >= 0.0 else 4.0))
+	if jumping:
+		_crouch_now = move_toward(_crouch_now, 0.0, delta / SHOT_FADE_IN)
+	else:
+		_crouch_now = move_toward(_crouch_now, crouch_want, delta * (6.0 if crouch_goal >= 0.0 else 4.0))
 	_lean_amount = move_toward(_lean_amount, lean_amount_goal, delta * 7.0)
 	_lean_twist = move_toward(_lean_twist, lean_twist_goal, delta * 9.0)
 	if _reach_lean != null:
@@ -338,7 +347,7 @@ func animate(delta: float) -> void:
 		# (court_runtime_qa "defense: stance" pose pop). The swipe chain still cuts
 		# it immediately: the baked clip owns the arms from its first frame.
 		var hinge_on: bool = not swipe_chain_active and (not idle_hands or not _palm_goals.is_empty())
-		if swipe_chain_active:
+		if swipe_chain_active or shooting:
 			_hinge_w = 0.0
 		else:
 			_hinge_w = move_toward(_hinge_w, 1.0 if hinge_on else 0.0, delta / CORRECTION_FADE)
@@ -354,7 +363,7 @@ func animate(delta: float) -> void:
 		if aim != null:
 			aim.set("twist_first", contest_lift > 0.001)
 	if _arm_clearance != null:
-		_arm_clearance.active = not swipe_chain_active
+		_arm_clearance.active = not (swipe_chain_active or shooting)
 		_arm_clearance.influence = 0.0 if swipe_chain_active else 1.0
 		_arm_clearance.set("skip_arms", contest_lift > 0.001)
 	if _crouch != null:
@@ -393,6 +402,14 @@ func animate(delta: float) -> void:
 	for side: String in ["R", "L"]:
 		var arm: Dictionary = _ik.get(side, {})
 		if arm.is_empty():
+			continue
+		if shooting:
+			(arm["ik"] as SkeletonModifier3D).influence = 0.0
+			# Only the release wrist has a live target after launch.
+			var wrist := _hand_aim if side == "R" else _hand_aim_l
+			if wrist != null:
+				wrist.set("target", palm_at_r)
+				wrist.set("weight", palm_w_r if side == "R" else 0.0)
 			continue
 		if swipe_chain_active:
 			(arm["ik"] as SkeletonModifier3D).influence = 0.0
@@ -727,7 +744,7 @@ static func _dribble_table() -> Dictionary:
 func _pick_gait(s: float) -> String:
 	if s < (0.25 if _gait == "Idle" else 0.15):
 		return "Idle"
-	if _braking and _gait in ["Idle", "Walk", "JogM", "Run", "Jog", "DribbleRun"]:
+	if _braking and _gait != "":
 		# Finish the moving stride, then blend to the standing pose through
 		# the last braking step. Cycling through slower clips resets the feet.
 		return "Idle" if s < 1.8 else _gait

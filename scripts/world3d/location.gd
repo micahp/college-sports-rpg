@@ -96,6 +96,7 @@ func _spawn_player() -> void:
 	var look: Dictionary = ContentDB.get_look(GameState.look_id)
 	player = PlayerScene.instantiate()
 	player.name = "Player"
+	player.varsity = GameState.look_id == "look_a"
 	player.model_key = str(look.get("model", "male_casual"))
 	player.skin_tone = str(look.get("skin", "brown"))
 	player.shirt_color = Color(str(look.get("shirt", "#ebb84d")))
@@ -111,6 +112,13 @@ func _spawn_player() -> void:
 
 
 func _build_camera() -> void:
+	if location_id == "campus" and player.varsity:
+		cam_pitch = -13
+		cam_yaw = -12
+		cam_distance = 4.45
+		cam_fov = 48
+		look_ahead = Vector3(0,1.04,-.36)
+		talk_distance = 3.18
 	_rig = Node3D.new()
 	_rig.name = "CameraRig"
 	add_child(_rig)
@@ -322,8 +330,10 @@ func _talk_to(item: Dictionary) -> void:
 			line = str(lines[(TimeSystem.day * 4 + TimeSystem.period) % lines.size()])
 		ui.card.open_conversation(str(entry["npc"]), str(info["name"]), str(info.get("role", "")),
 			[line], [], Game.choice_block_reason)
+	player.talking = true
 	_move_camera_to_conversation(npc)
 	await ui.card.finished
+	player.talking = false
 	_restore_camera()
 
 

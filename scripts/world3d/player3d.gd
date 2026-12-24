@@ -17,6 +17,8 @@ const BRAKING: float = 18.0
 const TURN_SPEED: float = 11.0
 const STRIDE_SECONDS: float = 0.42
 
+var varsity := false
+var talking := false
 var control_locked: bool = false
 var external_input: Vector2 = Vector2.ZERO
 
@@ -32,19 +34,23 @@ var _action_time: float = 0.0
 
 func _ready() -> void:
 	add_to_group("player")
-	_prefix = CharacterAppearance.anim_prefix(model_key)
-	_model = CharacterAppearance.build(model_key, {
-		"Shirt": shirt_color,
-		"Pants": pants_color,
-		"Skin": CharacterAppearance.SKIN_TONES[skin_tone],
-		"Hair": hair_color,
-		"Socks": Color(0.9, 0.88, 0.85),
-	})
+	if varsity:
+		_model = preload("res://scripts/world3d/varsity.gd").new().build()
+	else:
+		_prefix = CharacterAppearance.anim_prefix(model_key)
+		_model = CharacterAppearance.build(model_key, {
+			"Shirt": shirt_color,
+			"Pants": pants_color,
+			"Skin": CharacterAppearance.SKIN_TONES[skin_tone],
+			"Hair": hair_color,
+			"Socks": Color(0.9, 0.88, 0.85),
+		})
 	add_child(_model)
 	add_child(CharacterAppearance.blob_shadow())
 	_anim = _model.get_node("AnimationPlayer")
-	for anim_name in _anim.get_animation_list():
-		_anim.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
+	if not varsity:
+		for anim_name in _anim.get_animation_list():
+			_anim.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
 	_play("Idle")
 
 	if wears_backpack:
@@ -105,7 +111,10 @@ func input_vector() -> Vector2:
 
 func _physics_process(delta: float) -> void:
 	var input: Vector2 = input_vector()
-	var wish: Vector3 = Vector3(input.x, 0, input.y) * WALK_SPEED
+	var speed := WALK_SPEED
+	if varsity:
+		speed = 4.5 if Input.is_action_pressed("sprint") or external_input.length() > .93 else 1.55
+	var wish: Vector3 = Vector3(input.x, 0, input.y) * speed
 	var rate: float = ACCELERATION if wish.length() > 0.01 else BRAKING
 	velocity.x = move_toward(velocity.x, wish.x, rate * delta)
 	velocity.z = move_toward(velocity.z, wish.z, rate * delta)
@@ -113,21 +122,31 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 	var planar: Vector3 = Vector3(velocity.x, 0, velocity.z)
+	if varsity:
+		var actual := get_position_delta() / delta
+		planar = Vector3(actual.x, 0, actual.z)
 	if _action_time > 0.0:
 		_action_time -= delta
 		return
 	if planar.length() > 0.3:
 		var target_yaw: float = atan2(planar.x, planar.z)
 		_model.rotation.y = lerp_angle(_model.rotation.y, target_yaw, TURN_SPEED * delta)
-		_play("Walk")
-		_stride_clock -= delta * planar.length() / WALK_SPEED
+		if varsity:
+			var running := planar.length() > 2.15
+			_play("run" if running else "Walk")
+			_anim.speed_scale = clampf(planar.length() / (3.32 if running else .98), .48, 1.65)
+			_stride_clock -= delta * _anim.speed_scale * 2.0 * STRIDE_SECONDS / _anim.current_animation_length
+		else:
+			_play("Walk")
+			_stride_clock -= delta * planar.length() / WALK_SPEED
 		if _stride_clock <= 0.0:
 			_stride_clock = STRIDE_SECONDS
 			_steps.stream = _step_sounds[randi() % _step_sounds.size()]
 			_steps.pitch_scale = randf_range(0.92, 1.08)
 			_steps.play()
 	else:
-		_play("Idle")
+		_anim.speed_scale = 1.0
+		_play("Idle_Talking" if talking and varsity else "Idle")
 		_stride_clock = 0.12  # first step lands quickly when moving again
 
 
@@ -144,7 +163,11 @@ func face_direction(direction: Vector3) -> void:
 ## Plays a named rig animation once ("Jump", "Clapping") and returns to idle
 ## logic on the next movement frame. Used by the shooting minigame.
 func play_action(anim_name: String, speed: float = 1.0) -> void:
-	_current_anim = "HumanArmature|%s_%s" % [_prefix, anim_name]
+	if varsity:
+		_anim.speed_scale = 1.0
+		_current_anim = "Jump" if anim_name == "Jump" else "Interact"
+	else:
+		_current_anim = "HumanArmature|%s_%s" % [_prefix, anim_name]
 	_anim.play(_current_anim, 0.12, speed)
 	_action_time = _anim.get_animation(_current_anim).length / speed
 
@@ -155,7 +178,9 @@ func model() -> Node3D:
 
 func _play(anim_name: String) -> void:
 	var full: String = "HumanArmature|%s_%s" % [_prefix, anim_name]
+	if varsity:
+		full = anim_name
 	if _current_anim == full:
 		return
 	_current_anim = full
-	_anim.play(full, 0.25)
+	_anim.play(full, 0.16 if varsity else 0.25)
