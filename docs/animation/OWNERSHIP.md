@@ -16,7 +16,7 @@ read from the code and still need a trace.
 | 3 | `foot_floor.gd` (foot mode) | LeftFoot, RightFoot (lift only, at most 6 cm) | a foot is under the floor | 4 |
 | 4 | `student_feet.gd` | Foot.L, Foot.R control bones (student rig only) | always on the student rig | 5 |
 | 5 | `foot_floor.gd` (body mode) | Hips (raise at most 12 cm), Foot.L, Foot.R | the drawn shoe mesh is under the floor | none |
-| 6 | `torso_posture.gd` | Spine (trunk lean over 6 degrees is compressed to 27%) | always, except while a `TRUNK_VERIFIED` action clip plays (JumpShot); fades with the clip's blend in and out | 7 |
+| 6 | `torso_posture.gd` | Spine (trunk lean over 6 degrees is compressed to 27%); Neck and Head (bounded locomotion gaze alignment) | Spine except verified action clips; Neck/Head fade out during action/swipe, with the clip handoff | 7 |
 | 7 | `reach_lean.gd` | Spine (lean, twist), Neck | swipe load and recovery set lean and twist | none |
 | 8 | `defender_stride_arms.gd` | LeftUpperArm, RightUpperArm | idle hands while walking or running forward | 9, 10, 12 |
 | 9 | `TwoBoneIK3D` R, L | UpperArm, LowerArm (hand reaches the target) | influence = hand weight (`w_r`, `w_l`); target = `hand()` goal clamped to reach; pole = shoulder + `elbow_hint()` x 0.6 | 10, 12 |
@@ -247,3 +247,89 @@ A runtime-only spine correction was rejected because it altered
 clip-owned shot frames. The chosen clip preprocessing passes the existing
 shot and contest gates. The physique selection test also checks old saves
 and identical campus rest transforms.
+
+## Athlete motion follow-up: 5 m/s contact and neck alignment
+
+Baseline: `4c9dfec` (both Eleven physiques on the same rig); engine
+Godot 4.8, fixed 60 Hz. The 5 m/s gait is `Jog`, not the unused `Sprint`
+library clip. It already used StudentFeet's forward stride correction.
+Do not add another shoe modifier. A speed sweep (4.8, 5.0, 5.08, 5.15,
+5.20, 5.25, 5.30, 5.55, 5.75) found the best short-fixture compromise at
+5.08 m/s; 5.15/5.20/5.25 introduced reversal hand pops. Changing contact
+acquisition/release height did not help. The bounded existing shoe offset
+is now 5.5 cm (previously 4.5); larger offsets reduce the proxy slip further
+but risk visible separation from the shin and were rejected.
+
+The final tap measures the shoe-control world position during single
+support (low shoe near the standing floor, other raised). This is a proxy
+for actual outsole contact, not a measurement of every outsole vertex.
+
+| Fixture | Handoff | Candidate (both physiques on short fixture) |
+|---|---:|---:|
+| 5 m/s sprint, 2.5 s | 0.58 m/s | 0.40 m/s |
+| 3.9 m/s dribble, 2.5 s | 0.62 m/s | 0.07 m/s |
+| 5 m/s sprint, 10 s | 0.17 m/s | 0.13 m/s |
+| 3.9 m/s dribble, 10 s | 0.45 m/s | 0.09 m/s |
+| 4.7 m/s dribble, 10 s | 0.00 m/s | 0.00 m/s |
+
+The short-gait samples only cover about 0.22 s / 0.23 s of single support.
+Neither zero slip in a metric nor low average slip implies all contacts are
+stationary. A long-run 180-degree reversal still crosses the existing
+hand-pop threshold (about 14 m/s); lateral defense frequently has no valid
+single-support samples. The 5 m/s result is not a full contact lock. On
+integration dev 3104246, the older generic skin fixture measured 0.31 m/s
+sprint and 1.76 m/s dribble; it is not an apples-to-apples physique comparison.
+
+### Head/neck ownership
+
+The stage trace shows the old trunk correction rotated the whole skull
+away from upright: in the left defensive slide the raw head tilt was about
+18 degrees median, post-posture about 30; in the 3.4 m/s jog the final
+neck axis bent about 24 degrees from rest. The correction must occur in
+the existing posture layer, not in a new modifier after the arm system.
+`torso_posture.gd` now limits neck swing beyond 12 degrees from its rest axis
+and head tilt beyond 10 degrees from upright, each bounded to a 30-degree
+correction, keeping twist/gaze and bone lengths. `court_actor.gd` fades
+alignment out during actions/swipes. It does not alter Hips or clip keys.
+The sketch in the pipeline table is therefore updated: layer 6 writes
+Spine, Neck, Head during locomotion; layer 7 may still own Neck during
+the swipe. Head/neck are allowed only in the existing eight-frame
+JumpShot blend-in handoff (same window as the spine, max 30 degrees),
+never after it; this is explicitly checked in clip_fidelity.
+
+In the 3.4 m/s jog the final median neck deviation is now 12 degrees
+(from 23.7), in the left slide the final median head tilt is 10 degrees
+(from 29.8), and backpedal head tilt is 10 degrees (from 37.3).
+These are pose measures, not an anatomical or motion-capture ground truth.
+
+### Reproduce
+
+```sh
+godot --headless --fixed-fps 60 res://tests/court_runtime_qa.tscn -- athletic stages motion-gate
+godot --headless --fixed-fps 60 res://tests/court_runtime_qa.tscn -- muscular stages motion-gate
+godot --headless --fixed-fps 60 res://tests/court_runtime_qa.tscn -- athletic long-support motion-gate stages
+godot --headless --fixed-fps 60 res://tests/clip_fidelity.tscn -- athletic
+godot --headless --fixed-fps 60 res://tests/clip_fidelity.tscn -- muscular
+godot --fixed-fps 60 --write-movie build/athletic.avi res://tests/extended.tscn -- comparison replay res://tests/fixtures/physique_5v5_seed117.txt
+godot --fixed-fps 60 --write-movie build/muscular.avi res://tests/extended.tscn -- comparison muscular replay res://tests/fixtures/physique_5v5_seed117.txt
+```
+
+The comparison seeds the gym before its initial positions are generated,
+rather than after `_ready`. Both runs have ten live actors, 1,592 controller
+frames, 596 live frames, identical input SHA-256
+`dbc412f4d9c05d821104744300429575e207cd5d7cd5d617186aba81856039d7`,
+identical logged phase/position/score events, 4.7 m/s peak ball-handler speed,
+and 67–64 at the end, with two made threes. Only the user's skin changes.
+This is genuine 5-on-5 offense and AI defense in the gym. The opposing
+possessions remain simulated by design (PHASE_2); the gym does not allow
+human-controlled defense. The Yard still supports human-controlled defense.
+The comparison's spectator camera is capture-only. No court rules,
+character geometry, project settings or assets were changed.
+
+**Acceptance remains open:** judge movement in the rendered clips,
+especially at full speed, pivots and the shoe/cuff seam. Do not merge
+based on the movement gate alone. Larger ankle corrections or another IK
+modifier are not justified without phase-specific sole/ankle evidence.
+A better next experiment is a per-contact phase retiming or leg-chain
+correction with a shoe-to-shin limit and actual sole support samples,
+including a holdout set of cuts, stops and lateral steps.

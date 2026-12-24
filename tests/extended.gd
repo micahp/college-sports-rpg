@@ -4,17 +4,39 @@ const KEYS := ["move_left", "move_right", "move_up", "move_down", "sprint", "pic
 
 func _ready() -> void:
 	GameState.reset()
+	var args := OS.get_cmdline_user_args()
+	var comparison := args.has("comparison")
 	if "muscular" in OS.get_cmdline_user_args():
 		GameState.physique = "Muscular"
 	GameState.look_id = "look_a"
 	var court := preload("res://scenes/court/court_game.tscn").instantiate()
+	if comparison or args.has("replay") or args.has("inputs"):
+		court.scenario = court.demo_scenario()
+		court.scenario["seed"] = 117
 	add_child(court)
-	court._rng.seed = 117
+	if not (comparison or args.has("replay") or args.has("inputs")):
+		court._rng.seed = 117
 	var lens := Camera3D.new()
 	add_child(lens)
 	lens.fov = 43.0
 	var trip := -1
 	var short_run := OS.get_cmdline_user_args().has("two-trips")
+	var inputs := PackedStringArray()
+	var gaits := {}
+	var max_speed := 0.0
+	var live_frames := 0
+	var input_path := ""
+	if args.has("inputs"):
+		input_path = args[args.find("inputs") + 1]
+	var replay := PackedStringArray()
+	if args.has("replay"):
+		var replay_path := args[args.find("replay") + 1]
+		if not FileAccess.file_exists(replay_path):
+			push_error("Replay not found: " + replay_path)
+			get_tree().quit(1)
+			return
+		replay = FileAccess.get_file_as_string(replay_path).strip_edges().split("\n")
+	assert(court._all.size() == 10)
 	var tick := 0
 	var last := -1
 	var shot := false
@@ -69,19 +91,35 @@ func _ready() -> void:
 					shot = true
 				else:
 					keys.append("shoot")
+		if not replay.is_empty():
+			if frame >= replay.size():
+				break
+			keys = Array(replay[frame].split(",", false))
+		var mask := PackedStringArray()
+		for key in KEYS:
+			if key in keys: mask.append(key)
+		inputs.append(",".join(mask) if not mask.is_empty() else "-")
+		if last == court.Phase.LIVE:
+			live_frames += 1
+			max_speed = maxf(max_speed, court._user.vel.length())
+			gaits[court._user._gait] = int(gaits.get(court._user._gait, 0)) + 1
 		for key in KEYS:
 			if key in keys:
 				Input.action_press(key)
 			elif Input.is_action_pressed(key):
 				Input.action_release(key)
-		if OS.get_cmdline_user_args().has("sideline"):
+		if OS.get_cmdline_user_args().has("sideline") or comparison:
 			lens.current = true
 			var target: Vector3 = court._user.position.lerp(court._ball.position, 0.85 if last == court.Phase.SHOT else 0.35)
 			target.y = maxf(1.35, court._ball.position.y * 0.84) if last == court.Phase.SHOT else 1.35
 			focus = target if frame == 0 or focus.distance_to(target) > 6.0 else focus.lerp(target, 0.12)
-			lens.position = focus + Vector3(6.3, 1.85, 2.8)
+			lens.position = focus + (Vector3(9.2, 4.6, 6.0) if comparison else Vector3(6.3, 1.85, 2.8))
 			lens.look_at(focus + Vector3(0,0,-0.7))
-		if last == court.Phase.FINAL or (trip >= (1 if short_run else 7) and last == court.Phase.OPP):
+		if last == court.Phase.FINAL or (trip >= (2 if comparison else (1 if short_run else 7)) and last == court.Phase.OPP and replay.is_empty()):
 			break
+	if input_path != "":
+		var stream := FileAccess.open(input_path, FileAccess.WRITE)
+		stream.store_string("\n".join(inputs) + "\n")
+	print("comparison frames ", inputs.size(), " live ", live_frames, " gaits ", gaits, " max speed ", max_speed, " actors ", court._all.size(), " input SHA ", "\n".join(inputs).sha256_text())
 	print("extended result ",court.result_dict())
-	get_tree().quit(0 if trip >= (1 if short_run else 4) else 1)
+	get_tree().quit(0 if trip >= (2 if comparison else (1 if short_run else 4)) and (replay.is_empty() or inputs.size() == replay.size()) else 1)

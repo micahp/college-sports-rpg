@@ -505,6 +505,8 @@ func animate(delta: float) -> void:
 		var trunk_owned: bool = _action_time > 0.0 and _act_node != null and _act_node.animation in TRUNK_VERIFIED
 		# Fade with the clip's own blend in and out (the "shot" one-shot), so the
 		# trunk hands over continuously instead of keeping part of the correction.
+		_torso_posture.head_alignment = move_toward(_torso_posture.head_alignment,
+			0.0 if _action_time > 0.0 or swipe_chain_active else 1.0, delta / SHOT_FADE_IN)
 		_torso_posture.influence = move_toward(_torso_posture.influence, 0.0 if trunk_owned else 1.0,
 			delta / (SHOT_FADE_IN if trunk_owned else SHOT_FADE_OUT))
 	_stride_arms.forward = facing()

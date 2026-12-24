@@ -131,6 +131,11 @@ func _check_frame(who: String, stages: Array, frame: int, bad: Dictionary, final
 			var ok: bool = not rule.is_empty() and b in rule["bones"] and deg <= float(rule["deg"]) + 0.01
 			if clip_frame < HANDOFF_FRAMES and HANDOFF.has(label) and b in HANDOFF[label]:
 				ok = true
+			# Same brief handoff as Spine: the previous locomotion gaze still
+			# contributes to the blended pose. Head alignment is bounded; it must
+			# be absent entirely after the handoff, not a permanent exception.
+			if clip_frame < HANDOFF_FRAMES and label == "torso_posture" and b in ["Neck", "Head"] and deg <= 30.01:
+				ok = true
 			if release_on and who == "shooter" and label == "hand_aim" and b == "RightHand" and deg <= 100.0:
 				ok = true
 			if b == "Hips" and moved >= EPS_M:

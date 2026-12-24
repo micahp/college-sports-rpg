@@ -214,9 +214,12 @@ var _user_ring: MeshInstance3D
 
 
 func _ready() -> void:
-	_rng.randomize()
 	if scenario.is_empty():
 		scenario = demo_scenario()
+	if scenario.has("seed"):
+		_rng.seed = int(scenario["seed"])
+	else:
+		_rng.randomize()
 	_quarter = int(scenario.get("quarter", 4))
 	_clock = float(scenario.get("clock", 300.0))
 	_team_score = int(scenario.get("team_score", 0))

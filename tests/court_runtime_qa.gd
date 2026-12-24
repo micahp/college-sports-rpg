@@ -59,6 +59,9 @@ var _out: String = ""
 var _ankle_floor: float = 0.09
 var _final_toe: Dictionary = {}
 var _final_joint: Dictionary = {}
+var _neck_samples: Array[float] = []
+var _head_samples: Array[float] = []
+var _stage: Dictionary = {}
 
 
 func _ready() -> void:
@@ -125,6 +128,16 @@ func _process_modification_with_delta(_d: float) -> void:
 	tap.set_script(tap_script)
 	tap.set("qa", self)
 	_sk.add_child(tap)
+	for stage in (["raw", "posture"] if args.has("stages") else []):
+		var stage_tap := SkeletonModifier3D.new()
+		var stage_script := GDScript.new()
+		stage_script.source_code = "extends SkeletonModifier3D\nvar qa: Node\nvar stage: String\nfunc _process_modification_with_delta(_d: float) -> void:\n\tqa.stage_pose(get_skeleton(), stage)\n"
+		stage_script.reload()
+		stage_tap.set_script(stage_script)
+		stage_tap.set("qa", self)
+		stage_tap.set("stage", stage)
+		_sk.add_child(stage_tap)
+		_sk.move_child(stage_tap, 0 if stage == "raw" else _actor._torso_posture.get_index() + 1)
 	var probe: Node = Node.new()  # measures after the AnimationTree has posed this frame
 	probe.process_priority = 1000
 	probe.set_script(_probe_script())
@@ -142,6 +155,19 @@ func _probe_script() -> GDScript:
 
 func _advance() -> void:
 	if not _cur.is_empty():
+		if not _neck_samples.is_empty():
+			_neck_samples.sort()
+			_head_samples.sort()
+			_cur["neck_median"] = _neck_samples[_neck_samples.size()/2]
+			_cur["head_median"] = _head_samples[_head_samples.size()/2]
+			print(_cur["label"], " neck median/max ", _neck_samples[_neck_samples.size()/2], "/", _neck_samples.back(), " head median/max ", _head_samples[_head_samples.size()/2], "/", _head_samples.back())
+		for key in _stage:
+			var arr: Array = _stage[key]
+			arr.sort()
+			if arr.size(): print("stage ", key, " median ", arr[arr.size()/2])
+		_stage.clear()
+		_neck_samples.clear()
+		_head_samples.clear()
 		_rows.append(_cur)
 	_step += 1
 	if _step >= PLAN.size():
@@ -149,6 +175,8 @@ func _advance() -> void:
 		return
 	var p: Array = PLAN[_step]
 	_left = p[3]
+	if OS.get_cmdline_user_args().has("long-support") and p[0] in ["loco: sprint 5.0", "dribble: run 3.9", "dribble: sprint 4.7"]:
+		_left = 10.0
 	_cur = {"label": p[0], "time": 0.0, "dist": 0.0, "planted_t": 0.0, "slide": 0.0, "sink": 0.0, "pop": 0.0,
 		"pop_joint": ""}
 	_label.text = "%s" % p[0]
@@ -174,8 +202,26 @@ func _physics_process(delta: float) -> void:
 		_advance()
 
 
+func stage_pose(sk: Skeleton3D, stage: String) -> void:
+	var h := sk.find_bone("Head")
+	var hp := sk.get_bone_global_pose(h)
+	var rest := sk.get_bone_global_rest(h).basis
+	var up := (hp.basis * rest.inverse() * Vector3.UP).normalized()
+	if not _stage.has(stage): _stage[stage] = []
+	_stage[stage].append(rad_to_deg(up.angle_to(Vector3.UP)))
+
 ## Final bone poses, with every modifier applied (what is actually drawn).
 func final_pose(sk: Skeleton3D) -> void:
+	if not _cur.is_empty():
+		var n := sk.find_bone("Neck")
+		var h := sk.find_bone("Head")
+		var np := sk.get_bone_global_pose(n)
+		var hp := sk.get_bone_global_pose(h)
+		var rest_dir := (sk.get_bone_global_rest(h).origin - sk.get_bone_global_rest(n).origin).normalized()
+		_neck_samples.append(rad_to_deg(rest_dir.angle_to((hp.origin - np.origin).normalized())))
+		var rest_head := sk.get_bone_global_rest(h).basis
+		var head_up := (hp.basis * rest_head.inverse() * Vector3.UP).normalized()
+		_head_samples.append(rad_to_deg(head_up.angle_to(Vector3.UP)))
 	for joint: String in JOINTS:
 		_final_joint[joint] = sk.global_transform.basis * sk.get_bone_global_pose(sk.find_bone(joint)).origin
 	for toe: String in SHOE_CONTROLS:
@@ -254,6 +300,16 @@ func _finish() -> void:
 			why.append("foot through floor")
 		if float(r["pop"]) > POP_FAIL:
 			why.append("pose pop (%s)" % str(r["pop_joint"]))
+		# Gate measured support, not the derived clip-speed estimate.
+		# Absence of support samples is not a pass for the two benchmark gaits.
+		if OS.get_cmdline_user_args().has("motion-gate"):
+			var limits := {"loco: sprint 5.0": 0.45, "dribble: run 3.9": 0.25}
+			if limits.has(r["label"]):
+				var support := float(r.get("m_time", 0.0))
+				if support <= 0.15 or float(r.get("m_slide", 0.0)) / maxf(support, 0.001) > limits[r["label"]]:
+					why.append("measured support slip or insufficient coverage")
+			if float(r.get("neck_median", 999.0)) > 12.5 or float(r.get("head_median", 999.0)) > 12.0:
+				why.append("neck/head median tilt")
 		if not why.is_empty():
 			verdict = "FAIL: " + ", ".join(why)
 			fails += 1
@@ -261,6 +317,7 @@ func _finish() -> void:
 			verdict = "warn: some slide"
 		var m_time: float = float(r.get("m_time", 0.0))
 		var measured: String = "%.2f" % (float(r.get("m_slide", 0.0)) / m_time) if m_time > 0.15 else "n/a"
+		if OS.get_cmdline_user_args().has("motion-gate"): print(r["label"], " single-support seconds ", m_time)
 		lines.append("%s | %.2f | %.2f | %d | %s | %.1f | %.1f | %.1f | %s" % [r["label"], speed, rate, int(round(pct * 100.0)),
 			measured, float(r["sink"]) * 100.0, float(r.get("lift", 0.0)) * 100.0, float(r["pop"]), verdict])
 	var text: String = "\n".join(lines)
@@ -271,4 +328,4 @@ func _finish() -> void:
 		var f: FileAccess = FileAccess.open(_out + "/runtime_qa.txt", FileAccess.WRITE)
 		f.store_string(text + "\n")
 		f.close()
-	get_tree().quit(0)
+	get_tree().quit(1 if OS.get_cmdline_user_args().has("motion-gate") and fails > 0 else 0)

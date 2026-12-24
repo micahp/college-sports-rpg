@@ -35,8 +35,9 @@ const GROUND_OFFSETS: Dictionary = {"DribbleRun": -0.004, "JumpShot": -0.004, "L
 ## Ground speed (m/s) each loop was recorded or authored at. Mocap values
 ## are the performer's measured travel; library values come from its
 ## root-motion file. Playback is scaled by actual speed / this, so a planted
-## foot stays planted.
-const CLIP_SPEED: Dictionary = {"Walk": 0.97, "JogM": 2.68, "Run": 3.60, "Jog": 5.36, "Sprint": 8.25,
+## foot stays planted. Jog uses the effective ground speed on the student rig
+## (5.08 m/s), rather than the 5.36 m/s source-root speed.
+const CLIP_SPEED: Dictionary = {"Walk": 0.97, "JogM": 2.68, "Run": 3.60, "Jog": 5.08, "Sprint": 8.25,
 	"DribbleRun": 1.43, "SlideR": 2.63, "SlideL": 2.24, "Backpedal": 1.22}
 
 ## When the left foot lands in each loop (seconds into the clip). Every loop

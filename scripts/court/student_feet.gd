@@ -18,6 +18,8 @@ const SHOE_FLOOR_Y: float = 0.054
 
 ## Court sneaker volume relative to the imported student shoe.
 const SHOE_SCALE := 1.14
+## Maximum horizontal shoe-to-animated-ankle offset in world metres.
+const MAX_CONTACT_OFFSET := 0.055
 
 var stride_amount: float = 0.0
 var _legs: Array = []
@@ -71,7 +73,7 @@ func _process_modification_with_delta(delta: float) -> void:
 		if stride_amount > 0.5 and lift < (0.10 if _contact_point.has(id) else 0.045):
 			if not _contact_point.has(id):
 				_contact_point[id] = flat + offset
-			offset = (Vector2(_contact_point[id]) - flat).limit_length(0.045)
+			offset = (Vector2(_contact_point[id]) - flat).limit_length(MAX_CONTACT_OFFSET)
 		else:
 			_contact_point.erase(id)
 			offset = offset.move_toward(Vector2.ZERO, maxf(delta, 0.0) * 0.9)
