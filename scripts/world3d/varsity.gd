@@ -8,11 +8,13 @@ const SKIN = Color("914f34")
 const HAIR = Color("24181c")
 const RUBBER = Color("272138")
 var court := false
+var physique: String = "Athletic"
 var sk: Skeleton3D
 var st := SurfaceTool.new()
 var vertices := 0
 
-func build() -> Node3D:
+func build(build_type: String = "Athletic") -> Node3D:
+	physique = build_type
 	var root := Node3D.new()
 	root.name = "Varsity"
 	var source := (load("res://assets/court/player.glb") as PackedScene).instantiate()
@@ -95,6 +97,9 @@ func _tailor(p: Vector3, bone: String) -> Vector3:
 		p.y -= 0.084 if court else 0.026
 		p.z -= 0.046 if court else 0.009
 		p.x *= 0.92
+	elif physique == "Muscular":
+		# Original body section dimensions, with the corrected head, feet and bind.
+		return p
 	elif bone.ends_with("Arm"):
 		p.y = 1.5 + (p.y - 1.5) * 0.83
 		p.z = -0.04 + (p.z + 0.04) * 0.81
@@ -203,7 +208,8 @@ func _head() -> void:
 
 ## Reuse the game skeleton so the ball, contest and contact code see exactly
 ## the same joint transforms. Only the bind vertices and weights differ.
-func dress_for_game(skeleton: Skeleton3D) -> void:
+func dress_for_game(skeleton: Skeleton3D, build_type: String = "Athletic") -> void:
+	physique = build_type
 	sk = skeleton
 	court = true
 	var body := CharacterAppearance.find_mesh(skeleton.get_parent())

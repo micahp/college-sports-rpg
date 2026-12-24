@@ -33,6 +33,10 @@ var court_difficulty: String = "Medium":
 		court_difficulty = value if value in DIFFICULTIES else "Medium"
 
 var look_id: String = ""
+const PHYSIQUES := ["Athletic", "Muscular"]
+var physique: String = "Athletic":
+	set(value):
+		physique = value if value in PHYSIQUES else "Athletic"
 var stats: Dictionary = {}
 var choice_history: Array[Dictionary] = []
 ## Story switches set by choices (e.g. "signed_up"). Values are always true;
@@ -52,6 +56,7 @@ func reset() -> void:
 	player_name = "Freshman"
 	identity_id = ""
 	look_id = ""
+	physique = "Athletic"
 	court_difficulty = "Medium"
 	stats = {
 		"energy": 80,
@@ -194,6 +199,7 @@ func to_save_dict() -> Dictionary:
 		"player_name": player_name,
 		"identity": identity_id,
 		"look": look_id,
+		"physique": physique,
 		"court_difficulty": court_difficulty,
 		"stats": stats.duplicate(),
 		"choice_history": choice_history.duplicate(true),
@@ -207,6 +213,7 @@ func from_save_dict(data: Dictionary) -> void:
 	player_name = str(data.get("player_name", "Freshman"))
 	identity_id = str(data.get("identity", ""))
 	look_id = str(data.get("look", ""))
+	physique = str(data.get("physique", "Athletic"))
 	court_difficulty = str(data.get("court_difficulty", "Medium"))
 	var saved_stats: Dictionary = data.get("stats", {})
 	for key in STAT_KEYS:

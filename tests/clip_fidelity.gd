@@ -157,6 +157,8 @@ func _check_frame(who: String, stages: Array, frame: int, bad: Dictionary, final
 func _ready() -> void:
 	var verbose: bool = OS.get_cmdline_user_args().has("verbose")
 	GameState.reset()
+	if "muscular" in OS.get_cmdline_user_args():
+		GameState.physique = "Muscular"
 	GameState.look_id = "look_a"
 	CourtGame.auto_play = false
 	var court: Node3D = CourtScene.instantiate()

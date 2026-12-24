@@ -102,6 +102,8 @@ void fragment() {
 	_actor.setup("", {"Shirt": Color(0.92, 0.72, 0.3), "Pants": Color(0.12, 0.2, 0.42),
 		"Skin": Color(0.48, 0.34, 0.24), "Socks": Color(0.95, 0.95, 0.95)}, 0, 0.15)
 	_sk = _actor.get("_skeleton")
+	if "muscular" in OS.get_cmdline_user_args() or "athletic" in OS.get_cmdline_user_args():
+		preload("res://scripts/world3d/varsity.gd").new().dress_for_game(_sk, "Muscular" if "muscular" in OS.get_cmdline_user_args() else "Athletic")
 	_ankle_floor = _sk.get_bone_global_rest(_sk.find_bone("LeftFoot")).origin.y
 	_cam = Camera3D.new()
 	_cam.fov = 40.0

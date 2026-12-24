@@ -54,6 +54,8 @@ var _finalized: bool = false
 
 func _ready() -> void:
 	GameState.reset()
+	if "muscular" in OS.get_cmdline_user_args():
+		GameState.physique = "Muscular"
 	GameState.look_id = "look_a"
 	CourtGame.auto_play = false
 	var quick: bool = "quick" in OS.get_cmdline_user_args()

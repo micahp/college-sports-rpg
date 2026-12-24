@@ -30,7 +30,7 @@ func _build_actors() -> void:
 	var players := Node3D.new()
 	add_child(players)
 	eleven = _make_actor(players, "male_shirt", {"Shirt":Color("ffb31e")}, 0)
-	preload("res://scripts/world3d/varsity.gd").new().dress_for_game(eleven._skeleton)
+	preload("res://scripts/world3d/varsity.gd").new().dress_for_game(eleven._skeleton, GameState.physique)
 	king = _make_actor(players,"male_casual",{"Shirt":Color("152644"),"Pants":Color("f2e8d7"),
 		"Skin":CharacterAppearance.SKIN_TONES.brown, "Hair":Color("23191a")}, 1)
 	king.set_height(1.045)

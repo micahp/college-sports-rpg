@@ -63,13 +63,14 @@ func _ready() -> void:
 var season: Dictionary = {}
 
 
-func new_game(player_name: String, identity_id: String, look_id: String, difficulty: String = "Medium") -> void:
+func new_game(player_name: String, identity_id: String, look_id: String, difficulty: String = "Medium", physique: String = "Athletic") -> void:
 	season = {}
 	GameState.reset()
 	TimeSystem.reset()
 	GameState.player_name = player_name.strip_edges() if player_name.strip_edges() != "" else "Freshman"
 	GameState.identity_id = identity_id
 	GameState.look_id = look_id
+	GameState.physique = physique
 	GameState.court_difficulty = difficulty
 	for identity: Dictionary in ContentDB.get_identities():
 		if identity.get("id", "") == identity_id:

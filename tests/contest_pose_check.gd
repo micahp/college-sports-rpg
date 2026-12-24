@@ -36,6 +36,8 @@ const MAX_PALM_OUT: float = 0.30
 
 func _ready() -> void:
 	GameState.reset()
+	if "muscular" in OS.get_cmdline_user_args():
+		GameState.physique = "Muscular"
 	GameState.look_id = "look_a"
 	CourtGame.auto_play = false
 	var court: Node3D = CourtScene.instantiate()

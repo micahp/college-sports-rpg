@@ -1,0 +1,99 @@
+extends Node
+## Deterministic inputs to the real outdoor duel, using Eleven on both ends.
+## -- muscular selects the second physique. No direct pose or ball changes.
+var court: Node3D
+var player: Node3D
+var max_speed := 0.0
+var gaits := {}
+var peak_curve := 0.0
+var frames_measured := 0
+
+class SpineTap extends SkeletonModifier3D:
+	var owner_probe: Node
+	func _process_modification_with_delta(_delta: float) -> void:
+		owner_probe.sample(get_skeleton())
+
+func _ready() -> void:
+	GameState.reset()
+	GameState.physique = "Muscular" if "muscular" in OS.get_cmdline_user_args() else "Athletic"
+	court = preload("res://scenes/yard/duel.tscn").instantiate()
+	add_child(court)
+	court._rng.seed = 335
+	player = court.eleven
+	var tap := SpineTap.new()
+	tap.owner_probe = self
+	player._skeleton.add_child(tap)
+	var last := -1
+	var tick := 0
+	var trip := 0
+	var defended := false
+	process_priority = 1000
+	for frame in 970:
+		await get_tree().physics_frame
+		if last != court._phase:
+			last = court._phase
+			print(frame," phase ",last," defending ",court.defending," score ",court._team_score," ",court._opp_score)
+			tick = 0
+			if last == court.Phase.LIVE:
+				trip += 1
+			if last == court.Phase.FINAL:
+				break
+		if trip >= 3 and last == court.Phase.DEAD and tick > 36:
+			break
+		tick += 1
+		var keys := []
+		if last == court.Phase.LIVE:
+			if court.defending:
+				defended = true
+				# Move laterally, recover at a sprint, then track the drive.
+				if tick < 36:
+					keys = ["move_right"]
+				elif tick < 72:
+					keys = ["move_left","sprint"]
+				else:
+					var diff: Vector3 = court.king.position - player.position
+					if diff.x > 0.35: keys.append("move_right")
+					if diff.x < -0.35: keys.append("move_left")
+					if diff.z < 0.77: keys.append("move_up")
+					if diff.z > 1.25: keys.append("move_down")
+					if tick == 98: keys.append("shoot")
+			else:
+				if tick < 38: keys.append("move_right" if trip == 1 else "move_left")
+				var shoot_at := 68 if trip == 3 else 102
+				if tick >= 28 and tick < shoot_at: keys.append_array(["move_up","sprint"])
+				if tick >= shoot_at and (not court._charging or court._meter_pos < 0.724): keys.append("shoot")
+		for k in ["move_up","move_down","move_right","move_left","sprint","shoot"]:
+			if k in keys: Input.action_press(k)
+			elif Input.is_action_pressed(k): Input.action_release(k)
+		if last == court.Phase.LIVE:
+			max_speed = maxf(max_speed, player.vel.length())
+			gaits[player._gait] = int(gaits.get(player._gait,0)) + 1
+	print(GameState.physique," gaits ",gaits," speed ",max_speed," peak adjacent pitch change ",peak_curve," degrees, ",frames_measured," samples")
+	get_tree().quit(0 if trip >= 3 and defended and max_speed >= 4.0 and frames_measured > 250 and peak_curve <= 22.0 and gaits.has("Jog") and (gaits.has("SlideL") or gaits.has("SlideR") or gaits.has("Backpedal")) else 1)
+
+## Camera only. Keep the ball, both athletes and enough court in view; lower
+## and more lateral than the gameplay camera so the spine is visible.
+func _process(_delta: float) -> void:
+	if not is_instance_valid(court) or not is_instance_valid(player):
+		return
+	var p: Vector3 = player.flat()
+	var other: Vector3 = court.king.flat()
+	var center := p.lerp(other,0.28)
+	var focus := center + Vector3.UP * 1.0
+	var camera: Camera3D = court._camera
+	var goal := center + Vector3(4.7,2.0,3.4)
+	camera.position = goal
+	camera.look_at(focus)
+	camera.fov = 48.0
+
+func sample(sk: Skeleton3D) -> void:
+	if not is_instance_valid(player) or court._phase != court.Phase.LIVE or player.busy():
+		return
+	var pts: Array[Vector3] = []
+	for b in ["Spine","Chest","UpperChest","Neck"]:
+		pts.append(sk.get_bone_global_pose(sk.find_bone(b)).origin)
+	var p0 := rad_to_deg(atan2(pts[1].z-pts[0].z,pts[1].y-pts[0].y))
+	var p1 := rad_to_deg(atan2(pts[2].z-pts[1].z,pts[2].y-pts[1].y))
+	var p2 := rad_to_deg(atan2(pts[3].z-pts[2].z,pts[3].y-pts[2].y))
+	peak_curve = maxf(peak_curve,maxf(absf(p1-p0),absf(p2-p1)))
+	frames_measured += 1

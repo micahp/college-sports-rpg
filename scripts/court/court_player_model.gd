@@ -249,6 +249,8 @@ static func library() -> AnimationLibrary:
 		_library.add_animation(clip, anim)
 	if students and mocap_retarget:
 		_retarget_mocap(sources)
+	if students:
+		_correct_folded_locomotion()
 	if students and mocap_retarget and _library.has_animation("SwipeCMU"):
 		var source: Animation = _library.get_animation("SwipeCMU")
 		var adapted: Animation = _adapt_swipe_mocap(source)
@@ -277,6 +279,75 @@ static func library() -> AnimationLibrary:
 	_neutral_upper("Reach")
 	_neutral_upper("Clap")
 	return _library
+
+
+## The imported library gait tracks bend the student thorax 39-60 degrees
+## forward while its lower spine is almost upright. Rebuild the three spine
+## rotation tracks on the actual destination rig, keeping the motion's overall
+## inclination and twist. Correct only the excess curvature relative to the
+## student's rest; no run-time joint owner is added.
+const SPINE_CURVE_LIMIT := 14.0
+static func _correct_folded_locomotion() -> void:
+	var student: Node = (load(STUDENT) as PackedScene).instantiate()
+	var sk := find_skeleton(student)
+	var chain: Array[int] = []
+	var rest_dirs: Array[Vector3] = []
+	for name in ["Spine","Chest","UpperChest","Neck"]:
+		chain.append(sk.find_bone(name))
+	for i in 3:
+		rest_dirs.append((sk.get_bone_global_rest(chain[i+1]).origin - sk.get_bone_global_rest(chain[i]).origin).normalized())
+	var rest_axis := (sk.get_bone_global_rest(chain[3]).origin - sk.get_bone_global_rest(chain[0]).origin).normalized()
+	for clip in ["Idle","Walk","JogM","Run","Jog","Sprint"]:
+		if not _library.has_animation(clip):
+			continue
+		var a: Animation = _library.get_animation(clip)
+		var tracks: Array[int] = []
+		for i in 3:
+			var matched := -1
+			for t in a.get_track_count():
+				if a.track_get_type(t) == Animation.TYPE_ROTATION_3D and str(a.track_get_path(t)).get_slice(":",1) == sk.get_bone_name(chain[i]):
+					matched = t
+					break
+			tracks.append(matched)
+		var by_bone := Retarget._tracks_by_bone(a)
+		var times: Array[float] = []
+		var frames: Array = []
+		for frame in ceili(a.length * 60.0) + 1:
+			var time := minf(a.length, frame / 60.0)
+			times.append(time)
+			var globals := Retarget._pose_globals(sk, a, by_bone, time)
+			var axis: Vector3 = (globals[chain[3]].origin - globals[chain[0]].origin).normalized()
+			var alignment := Quaternion(rest_axis, axis)
+			var goals: Array[Vector3] = []
+			for i in 3:
+				var actual: Vector3 = (globals[chain[i+1]].origin - globals[chain[i]].origin).normalized()
+				var neutral: Vector3 = alignment * rest_dirs[i]
+				var deviation := rad_to_deg(actual.angle_to(neutral))
+				goals.append(neutral.slerp(actual, minf(1.0, SPINE_CURVE_LIMIT / maxf(deviation, 0.001))).normalized())
+			var rotations: Array[Quaternion] = []
+			var parent: Transform3D = globals[sk.get_bone_parent(chain[0])]
+			for i in 3:
+				var bone: int = chain[i]
+				var source_parent: Transform3D = globals[sk.get_bone_parent(bone)]
+				var local: Transform3D = source_parent.affine_inverse() * globals[bone]
+				var next_local: Transform3D = (globals[bone] as Transform3D).affine_inverse() * globals[chain[i+1]]
+				var pose: Transform3D = parent * local
+				var current: Vector3 = (pose.basis * next_local.origin).normalized()
+				var basis := Basis(Quaternion(current, goals[i])) * pose.basis
+				var q := (parent.basis.inverse() * basis).get_rotation_quaternion()
+				rotations.append(q)
+				parent = Transform3D(basis, pose.origin)
+			frames.append(rotations)
+		for i in 3:
+			var t := tracks[i]
+			if t < 0:
+				t = a.add_track(Animation.TYPE_ROTATION_3D)
+				a.track_set_path(t,NodePath("%GeneralSkeleton:" + sk.get_bone_name(chain[i])))
+			for k in range(a.track_get_key_count(t)-1,-1,-1):
+				a.track_remove_key(t,k)
+			for k in times.size():
+				a.rotation_track_insert_key(t,times[k],frames[k][i])
+	student.free()
 
 
 ## Mocap from another body lands a little high or low after retargeting.

@@ -2,6 +2,8 @@ extends Node
 ## Drive the standalone duel using the same input map as the gym.
 func _ready() -> void:
 	GameState.reset()
+	if "muscular" in OS.get_cmdline_user_args():
+		GameState.physique = "Muscular"
 	var court := preload("res://scenes/yard/duel.tscn").instantiate()
 	add_child(court)
 	court._rng.seed = 335

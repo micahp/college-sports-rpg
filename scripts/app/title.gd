@@ -14,6 +14,8 @@ var _look_id: String = ""
 var _identity_buttons: Dictionary = {}
 var _look_buttons: Dictionary = {}
 var _difficulty := "Medium"
+var _physique := "Athletic"
+var _physique_create: HBoxContainer
 var _start_button: Button
 
 
@@ -21,6 +23,7 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	Game.in_game = false
 	if _wants("yard"):
+		GameState.physique = "Muscular" if _wants("muscular") else "Athletic"
 		get_tree().change_scene_to_file.call_deferred("res://scenes/yard/duel.tscn")
 		return
 	if _wants("defenderlab"):
@@ -51,10 +54,12 @@ func _ready() -> void:
 		var options := VBoxContainer.new()
 		center.add_child(options)
 		options.add_child(_difficulty_row())
+		options.add_child(_physique_row())
 		var play := UIKit.button("Play court", true, 58)
 		options.add_child(play)
 		play.pressed.connect(func() -> void:
 			GameState.court_difficulty = _difficulty
+			GameState.physique = _physique
 			get_tree().change_scene_to_file("res://scenes/court/court_game.tscn"))
 		return
 	_build_background()
@@ -141,6 +146,7 @@ func _build_main() -> Control:
 	cont.disabled = not has_save
 	cont.pressed.connect(func() -> void: Game.continue_game())
 	col.add_child(cont)
+	col.add_child(_physique_row())
 	var play := HBoxContainer.new()
 	play.add_theme_constant_override("separation", 10)
 	col.add_child(play)
@@ -148,11 +154,14 @@ func _build_main() -> Control:
 	gym.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gym.pressed.connect(func() -> void:
 		GameState.look_id = "look_a"
+		GameState.physique = _physique
 		get_tree().change_scene_to_file("res://scenes/court/court_game.tscn"))
 	play.add_child(gym)
 	var yard := UIKit.button("The Yard   ·   1 on 1", false, 50)
 	yard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	yard.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/yard/duel.tscn"))
+	yard.pressed.connect(func():
+		GameState.physique = _physique
+		get_tree().change_scene_to_file("res://scenes/yard/duel.tscn"))
 	play.add_child(yard)
 	var note: Label = UIKit.label("", 16, UIKit.MUTED)
 	note.name = "SaveNote"
@@ -209,6 +218,8 @@ func _build_create() -> Control:
 	_name_edit.virtual_keyboard_enabled = true
 	name_row.add_child(_name_edit)
 	name_row.add_child(_difficulty_row())
+	_physique_create = _physique_row()
+	col.add_child(_physique_create)
 
 	col.add_child(UIKit.label("How did you get here?", 19, UIKit.MUTED))
 	var ids: HBoxContainer = HBoxContainer.new()
@@ -316,6 +327,8 @@ func _pick_identity(id: String) -> void:
 
 func _pick_look(id: String) -> void:
 	_look_id = id
+	if _physique_create != null:
+		_physique_create.visible = id == "look_a"
 	for key: String in _look_buttons.keys():
 		_highlight(_look_buttons[key], key == id)
 
@@ -341,6 +354,23 @@ func _difficulty_row() -> HBoxContainer:
 	return row
 
 
+func _physique_row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_child(UIKit.label("Physique", 19, UIKit.MUTED))
+	var picker := OptionButton.new()
+	picker.name = "Physique"
+	picker.add_to_group("physique_pickers")
+	for mode: String in GameState.PHYSIQUES:
+		picker.add_item(mode)
+	picker.select(GameState.PHYSIQUES.find(_physique))
+	picker.item_selected.connect(func(index: int) -> void:
+		_physique = picker.get_item_text(index)
+		for other: Node in get_tree().get_nodes_in_group("physique_pickers"):
+			(other as OptionButton).select(index))
+	row.add_child(picker)
+	return row
+
+
 func _start() -> void:
 	_start_button.disabled = true
-	Game.new_game(_name_edit.text, _identity_id, _look_id, _difficulty)
+	Game.new_game(_name_edit.text, _identity_id, _look_id, _difficulty, _physique)

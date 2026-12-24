@@ -35,7 +35,7 @@ var _action_time: float = 0.0
 func _ready() -> void:
 	add_to_group("player")
 	if varsity:
-		_model = preload("res://scripts/world3d/varsity.gd").new().build()
+		_model = preload("res://scripts/world3d/varsity.gd").new().build(GameState.physique)
 	else:
 		_prefix = CharacterAppearance.anim_prefix(model_key)
 		_model = CharacterAppearance.build(model_key, {

@@ -4,6 +4,8 @@ const KEYS := ["move_left", "move_right", "move_up", "move_down", "sprint", "pic
 
 func _ready() -> void:
 	GameState.reset()
+	if "muscular" in OS.get_cmdline_user_args():
+		GameState.physique = "Muscular"
 	GameState.look_id = "look_a"
 	var court := preload("res://scenes/court/court_game.tscn").instantiate()
 	add_child(court)

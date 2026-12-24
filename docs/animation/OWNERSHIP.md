@@ -206,3 +206,44 @@ In the swipe sweep, a running teammate asking for a pass could extend the upper 
 The 60 Hz runtime QA measures single-support toe travel separately from its pass threshold. At 3.9 m/s with the ball this improved from 2.14 to 0.21 m/s. At 5 m/s off the ball it worsened from 0.13 to 0.58 m/s. Faster off-ball plants remain a limitation.
 
 Use `godot --headless --fixed-fps 60 res://tests/swipe_pose_checks.tscn -- seed=10 trace` to reproduce the timing check. The process probe can read last frame's skeleton with this frame's ball. At frames 7442 and 7443 in scenario index 15 the mixed sample reported 2.2 cm of penetration. The synchronized gap was 11.5 cm. Sample the contact reference and swipe time inside the final skeleton callback. The optional trace compares the old calculation to the synchronized gap. Contact and anatomical thresholds are unchanged.
+
+## Physique and spine curvature
+
+The Athletic and Muscular Eleven skins use identical skeletons, shoe and hand
+binds, gameplay dimensions and animation library. Muscular restores the
+original garment/limb cross sections; the corrected head remains shared.
+`GameState.physique` persists the selection, with Athletic as the legacy-save
+default. The selection applies to the custom Look A on campus and in the gym,
+and to Eleven in The Yard. Other imported looks retain their own geometry.
+
+Trace the drawn spine at the last modifier using
+`godot --headless --fixed-fps 60 res://tests/physique_gameplay.tscn`
+(and add `-- muscular` for the other model). The baseline on 1eefb5e had a
+34.6-degree peak adjacent-segment pitch change across 335 non-action live
+frames. At the 180th frame of a separate run trace the lower, middle and
+upper spine segments pointed -19, 10 and 34 degrees in the final pose. The
+whole-trunk upright correction did not remove this internal curve. The
+first incorrect layer was the imported locomotion tracks.
+
+`CourtPlayerModel._correct_folded_locomotion` now rebuilds Spine, Chest and
+UpperChest rotation tracks for Idle, Walk, JogM, Run, Jog and Sprint on the
+student's actual rest skeleton. It samples forward kinematics at 60 Hz,
+aligns the rest curve with the clip's torso direction, preserves axial
+rotation, and limits each segment's deviation to 14 degrees from that
+aligned rest direction. The lower limbs, root motion and contact controls
+are unchanged. These clips still own the same joints and blend through the
+existing AnimationTree. The last-stage torso modifier retains its previous
+ownership and bounds. Recorded basketball actions, including JumpShot,
+SlideL/R, Backpedal and DribbleRun, are not recooked. Swipe adaptation and
+the neutral upper overlays inherit the corrected Idle base.
+
+Peak adjacent pitch change in the repeated gameplay fixture is 17.8 degrees
+on both builds; it asserts at most 22 degrees (the previous build fails).
+Both runs exercise the same controller actions, 5 m/s sprint, jogging,
+dribbling, defensive lateral movement, retreat and shots. The comparison
+camera alone is overridden to show the torso. Measured single support slide
+at 5 m/s remains 0.58 m/s; the body shape does not change locomotion physics.
+A runtime-only spine correction was rejected because it altered
+clip-owned shot frames. The chosen clip preprocessing passes the existing
+shot and contest gates. The physique selection test also checks old saves
+and identical campus rest transforms.

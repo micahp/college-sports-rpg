@@ -2009,7 +2009,7 @@ func _build_actors() -> void:
 	}, 0)
 	_user.is_user = true
 	if not use_sprites and CourtPlayerModel.students and GameState.look_id == "look_a":
-		preload("res://scripts/world3d/varsity.gd").new().dress_for_game(_user._skeleton)
+		preload("res://scripts/world3d/varsity.gd").new().dress_for_game(_user._skeleton, GameState.physique)
 	var mate_models: Array[String] = ["male_shirt", "male_longsleeve", "male_casual", "male_shirt"]
 	var skins: Array[String] = ["deep", "light", "brown", "tan", "deep"]
 	for i in 4:
