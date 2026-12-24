@@ -1766,11 +1766,16 @@ func _pose_all(delta: float = 1.0 / 60.0) -> void:
 		if h == _user and (_charging or (_layup and _layup_air)):
 			pass  # mocap owns the arms on a shot
 		else:
-			var ball_hand: String = "R" if _ball_side > 0.0 else "L"
-			if _cross_t >= 0.0 and _cross_t < 0.5:
-				ball_hand = "R" if _cross_from > 0.0 else "L"
-			var rise: float = clampf((bp.y - 0.14) / 0.8, 0.0, 1.0)  # 0 on the floor, 1 at the hand
-			h.hand(ball_hand, Vector3(bp.x, bp.y + 0.13, bp.z), smoothstep(0.45, 0.85, rise) * 0.85)
+			# Constrain the palm only during the catch and push. Ease out
+			# after release and approach the next catch with the receiving hand.
+			var phase := h._dphase_prev
+			var release := float(h._dribble_curve().contact)
+			var weight := 1.0 - smoothstep(release, release + 0.08, phase) + smoothstep(0.92, 1.0, phase)
+			if weight > 0.0:
+				var side := h._drib_side
+				if h._crossing and phase < release + 0.08:
+					side = "L" if side == "R" else "R"
+				h.palm_on(side, bp + Vector3.UP * CourtDribble.RADIUS, bp, weight)
 	if _pass_pose_t > 0.0 and _pass_from != null:
 		_pass_from.hand("R", _pass_from.body_point(0.6, 0.15, 1.3), 1.0)
 		_pass_from.hand("L", _pass_from.body_point(0.6, -0.15, 1.3), 1.0)

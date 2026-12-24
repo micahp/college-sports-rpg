@@ -674,7 +674,7 @@ func _dribble_hand(side: String) -> Vector3:
 
 func _dribble_spot(side_x: float = _ball_x) -> Vector3:
 	var k: float = _model.scale.x
-	var ahead: float = CourtDribble.LOCAL.z + 0.045 * Vector2(vel.x, vel.z).length()
+	var ahead: float = CourtDribble.LOCAL.z + 0.018 * Vector2(vel.x, vel.z).length()
 	var local: Vector3 = Vector3(CourtDribble.LOCAL.x * -side_x * k, 0.0, ahead * k)
 	return global_position + Basis(Vector3.UP, _model.rotation.y) * local
 

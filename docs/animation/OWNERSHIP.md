@@ -121,7 +121,7 @@ arm up to 40 deg, a hand 37 cm off). Not fixed; clip_fidelity fails on them.
 | Jump-shot release (shooter's right wrist, from launch to the clip's end) | release motion via palm_to -> hand_aim (11), `court_game._pose_release`: snap to a palm-down gooseneck over 0.08 s, hold, hand back over the clip's last 0.3 s. The CMU clip has no hand motion (wrist 0 deg throughout). | clip (1) | measured (jumpshot_fidelity `R_wrist_bend`: -15 set, +60 follow-through) |
 | Swipe | SwipeCMU (1), trunk (7), live palm contact (12) | hinge (12) limits the recorded pose. Wrist IK and arm clearance stay off | `swipe_pose_checks` |
 | Rebound | IK (9) + palm contact (12) | IK pole (9); hinge `rebound_grip` (no swivel) | see `rebound-gather.md` |
-| Dribble | clip arms (1) + IK on the ball hand (9), pole follows the animated elbow | clip | read from code |
+| Dribble | clip arms (1), wrist IK (9), palm aim (11), hinge (12) places the active palm on the upper ball surface through contact. Blend over 8% of the cycle on each flight edge. Release with the old hand and receive with the new hand. | clip | physique_gameplay checks palm gap and facing during contact |
 | Catch, pass, screen, stance, calling for the ball | IK (9), then clearance (10) | IK pole, then clearance, then hinge swivel (12) | **still multiple owners**: next to fix |
 
 ### Legs and hips, by action

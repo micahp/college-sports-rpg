@@ -6,6 +6,9 @@ var player: Node3D
 var max_speed := 0.0
 var gaits := {}
 var peak_curve := 0.0
+var contacts := 0
+var worst_gap := 0.0
+var min_facing := 1.0
 var frames_measured := 0
 
 class SpineTap extends SkeletonModifier3D:
@@ -91,7 +94,9 @@ func _ready() -> void:
 			gaits[player._gait] = int(gaits.get(player._gait,0)) + 1
 	print(GameState.physique," gaits ",gaits," speed ",max_speed," peak adjacent pitch change ",peak_curve," degrees, ",frames_measured," samples")
 	print("cross ", crossed, " retreat ", retreat, " recovery ", recovery, " wrong steps ", bad_steps)
-	get_tree().quit(0 if crossed and retreat and recovery and bad_steps == 0 and trip >= 3 and defended and max_speed >= 4.0 and frames_measured > 250 and peak_curve <= 22.0 and gaits.has("Jog") and (gaits.has("SlideL") or gaits.has("SlideR") or gaits.has("Backpedal")) else 1)
+	print("dribble contacts ", contacts, " max surface error m ", worst_gap, " minimum facing ", min_facing)
+	var contact_ok := contacts >= 50 and worst_gap <= 0.02 and min_facing >= 0.9
+	get_tree().quit(0 if contact_ok and crossed and retreat and recovery and bad_steps == 0 and trip >= 3 and defended and max_speed >= 4.0 and frames_measured > 250 and peak_curve <= 22.0 and gaits.has("Jog") and (gaits.has("SlideL") or gaits.has("SlideR") or gaits.has("Backpedal")) else 1)
 
 ## Camera only. Keep the ball, both athletes and enough court in view; lower
 ## and more lateral than the gameplay camera so the spine is visible.
@@ -119,3 +124,15 @@ func sample(sk: Skeleton3D) -> void:
 	var p2 := rad_to_deg(atan2(pts[3].z-pts[2].z,pts[3].y-pts[2].y))
 	peak_curve = maxf(peak_curve,maxf(absf(p1-p0),absf(p2-p1)))
 	frames_measured += 1
+
+	# Compare the final palm and ball on the same tick, excluding gathers and flight.
+	if not player.has_ball or court._holder != player or court._charging or court._layup:
+		return
+	if player._dphase_prev >= player._dribble_curve().contact:
+		return
+	var side: String = player._drib_side
+	var palm: Vector3 = player.hand_position(side) + player.palm_offset(side)
+	var to_ball: Vector3 = court._ball.global_position - palm
+	contacts += 1
+	worst_gap = maxf(worst_gap, absf(to_ball.length() - CourtDribble.RADIUS))
+	min_facing = minf(min_facing, to_ball.normalized().dot(player.palm_normal(side)))
