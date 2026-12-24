@@ -1,0 +1,84 @@
+extends Node
+## Continuous game capture. Only controller actions and an optional spectator lens.
+const KEYS := ["move_left", "move_right", "move_up", "move_down", "sprint", "pick", "pass", "shoot"]
+
+func _ready() -> void:
+	GameState.reset()
+	GameState.look_id = "look_a"
+	var court := preload("res://scenes/court/court_game.tscn").instantiate()
+	add_child(court)
+	court._rng.seed = 117
+	var lens := Camera3D.new()
+	add_child(lens)
+	lens.fov = 43.0
+	var trip := -1
+	var tick := 0
+	var last := -1
+	var shot := false
+	var focus := Vector3.ZERO
+	var swiping := false
+	for frame in 5100:
+		await get_tree().physics_frame
+		if court._phase != last:
+			print(frame," phase ",court._phase," ",court._user.position," ",court.result_dict())
+			if court._phase == court.Phase.LIVE:
+				trip += 1
+				tick = 0
+				shot = false
+			last = court._phase
+		var keys := []
+		if not court._reach.is_empty() and not swiping:
+			print(frame, " swipe ", court._reach.side)
+		swiping = not court._reach.is_empty()
+		if last == court.Phase.LIVE:
+			tick += 1
+			var play := trip % 6
+			match play:
+				0:
+					if tick < 47: keys.append("move_right")
+					if tick == 5: keys.append("pick")
+					if tick >= 27 and tick < 71: keys.append("move_up")
+				1:
+					if tick < 53: keys.append("move_left")
+					elif tick < 116: keys.append("move_right")
+					if tick >= 80 and tick < 193:
+						keys.append_array(["move_up", "sprint"])
+				2:
+					if tick == 9: keys.append("pick")
+					if tick > 37 and tick < 86: keys.append("move_left")
+					if tick == 99: keys.append("pass")
+					if tick >= 100 and tick < 167: keys.append("move_up")
+				3:
+					if tick > 113 and tick < 156: keys.append("move_right")
+					if tick >= 156 and tick < 197: keys.append("move_left")
+					if tick >= 155 and tick < 244: keys.append("move_up")
+				4:
+					if tick == 24: keys.append("pick")
+					if tick < 62: keys.append("move_left")
+					if tick > 62 and tick < 117: keys.append("move_right")
+					if tick >= 86 and tick < 185: keys.append_array(["sprint", "move_up"])
+				5:
+					if tick < 70: keys.append("move_right")
+					if tick == 74: keys.append("pass")
+					if tick >= 75 and tick < 148: keys.append_array(["move_up", "move_left"])
+			if tick >= [71,193,187,244,185,163][play] and not shot and court._holder == court._user:
+				if court._charging and court._meter_pos >= [0.727,0.61,0.70,0.754,0.726,0.67][play]:
+					shot = true
+				else:
+					keys.append("shoot")
+		for key in KEYS:
+			if key in keys:
+				Input.action_press(key)
+			elif Input.is_action_pressed(key):
+				Input.action_release(key)
+		if OS.get_cmdline_user_args().has("sideline"):
+			lens.current = true
+			var target: Vector3 = court._user.position.lerp(court._ball.position, 0.85 if last == court.Phase.SHOT else 0.35)
+			target.y = maxf(1.35, court._ball.position.y * 0.84) if last == court.Phase.SHOT else 1.35
+			focus = target if frame == 0 or focus.distance_to(target) > 6.0 else focus.lerp(target, 0.12)
+			lens.position = focus + Vector3(6.3, 1.85, 2.8)
+			lens.look_at(focus + Vector3(0,0,-0.7))
+		if last == court.Phase.FINAL or (trip >= 7 and last == court.Phase.OPP):
+			break
+	print("extended result ",court.result_dict())
+	get_tree().quit(0 if trip >= 4 else 1)

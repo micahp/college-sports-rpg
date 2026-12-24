@@ -17,12 +17,12 @@ read from the code and still need a trace.
 | 4 | `student_feet.gd` | Foot.L, Foot.R control bones (student rig only) | always on the student rig | 5 |
 | 5 | `foot_floor.gd` (body mode) | Hips (raise at most 12 cm), Foot.L, Foot.R | the drawn shoe mesh is under the floor | none |
 | 6 | `torso_posture.gd` | Spine (trunk lean over 6 degrees is compressed to 27%) | always, except while a `TRUNK_VERIFIED` action clip plays (JumpShot); fades with the clip's blend in and out | 7 |
-| 7 | `reach_lean.gd` | Spine (lean, twist), Neck | a swipe sets `lean_amount` / `twist`; off in the swipe chain | none |
+| 7 | `reach_lean.gd` | Spine (lean, twist), Neck | swipe load and recovery set lean and twist | none |
 | 8 | `defender_stride_arms.gd` | LeftUpperArm, RightUpperArm | idle hands while walking or running forward | 9, 10, 12 |
 | 9 | `TwoBoneIK3D` R, L | UpperArm, LowerArm (hand reaches the target) | influence = hand weight (`w_r`, `w_l`); target = `hand()` goal clamped to reach; pole = shoulder + `elbow_hint()` x 0.6 | 10, 12 |
 | 10 | `arm_clearance.gd` | UpperArm, LowerArm (swings the elbow and forearm out of a torso ellipse; squeezes arms out wide). **Moves the hand.** | always, except the swipe chain and a shot contest (`skip_arms`) | 12 |
 | 11 | `hand_aim.gd` R, L | Hand (rotation only: palm toward a point) | `palm_to()` weight, or the dribbling hand | 12 |
-| 12 | `elbow_hinge.gd` | UpperArm, LowerArm, Hand. Keeps shoulder and wrist, **re-chooses the elbow swivel** by cost (shoulder twist over 85 degrees, arm behind the body, inside the torso, distance from the pose's elbow, last frame), then rebuilds the hinge, forearm twist and wrist limits. Then `palm_on()` contact, which swings the whole arm. | not in the swipe chain, and not idle hands without palm goals. No swivel search with `rebound_grip` or `keep_swivel` | none |
+| 12 | `elbow_hinge.gd` | UpperArm, LowerArm, Hand. Keeps shoulder and wrist, **re-chooses the elbow swivel** by cost (shoulder twist over 85 degrees, arm behind the body, inside the torso, distance from the pose's elbow, last frame), then rebuilds the hinge, forearm twist and wrist limits. Then `palm_on()` contact, which swings the whole arm. | active through stance, swipe and recovery, off during the offensive jump shot. No swivel search with `rebound_grip` or `keep_swivel` | none |
 | 13 | `pose_tap.gd` | none (reads) | always. Game code reads drawn hands, elbows and shoulders here; `get_bone_global_pose` between frames is the pose before layers 2-12 | none |
 
 ## Arm IK pole axis (rig foundation, 2026-11-20)
@@ -35,7 +35,7 @@ about half a turn: hand and elbow in the right place, upper arm and forearm
 twisted 150-170 deg from the clip. elbow_hinge was twisting them back, and
 every handoff from IK to clip blended across that half turn: the 15-20 m/s
 hand pop at dribble -> stance. Now `POLE_AXIS_STUDENT` (-Z). The handoffs also
-fade instead of switching: elbow_hinge and hand_aim over CORRECTION_FADE, and a
+keep the hinge active across guard transitions. Hand aim fades over CORRECTION_FADE and a
 releasing IK keeps its last target and pole in the body's frame.
 
 ## Jump shot: source to drawn (tests/jumpshot_fidelity, 2026-11-20)
@@ -119,7 +119,7 @@ arm up to 40 deg, a hand 37 cm off). Not fixed; clip_fidelity fails on them.
 |---|---|---|---|
 | Shot contest | procedural arm raise (`court_game` contest block) driving the IK (9) target: starts from the drawn hands, swings each hand up around its shoulder (arc, elbow bent mid-swing), lead arm on the shooter's side, trail +0.08 s, after a 0.12 s reaction; top = straight arms over the shoulders past full reach; hands lean toward the ball after launch; down over 0.35 s from touchdown. Palms: hand_aim (11) twist-first toward the release point. | IK pole (9) eased from the elbow's own direction at the start to forward-and-out at the top (`contest_pole`); hinge only enforces limits (`keep_swivel`); clearance off; faces the shooter | **measured and gated** (contest_pose_check: top pose frames 40-66, no drop, lead arm leads, no snap, arms down after landing) |
 | Jump-shot release (shooter's right wrist, from launch to the clip's end) | release motion via palm_to -> hand_aim (11), `court_game._pose_release`: snap to a palm-down gooseneck over 0.08 s, hold, hand back over the clip's last 0.3 s. The CMU clip has no hand motion (wrist 0 deg throughout). | clip (1) | measured (jumpshot_fidelity `R_wrist_bend`: -15 set, +60 follow-through) |
-| Swipe | baked clip (1) | baked clip (1); IK, clearance, hinge, lean all off | read from code |
+| Swipe | SwipeCMU (1), trunk (7), live palm contact (12) | hinge (12) limits the recorded pose. Wrist IK and arm clearance stay off | `swipe_pose_checks` |
 | Rebound | IK (9) + palm contact (12) | IK pole (9); hinge `rebound_grip` (no swivel) | see `rebound-gather.md` |
 | Dribble | clip arms (1) + IK on the ball hand (9), pole follows the animated elbow | clip | read from code |
 | Catch, pass, screen, stance, calling for the ball | IK (9), then clearance (10) | IK pole, then clearance, then hinge swivel (12) | **still multiple owners**: next to fix |
@@ -179,3 +179,13 @@ proxy. It requires eight samples per gait, median absolute longitudinal
 speed below 0.6 m/s, distinct walking and running speeds and a full stop.
 The original controller failed at 3.4 m/s in both phases, with medians of
 1.74 and 2.32 m/s. This measures straight travel, not pivot slip.
+
+
+## Guard and steal playback
+
+The defender rises out of the stance when contesting so crouch releases before takeoff. During a swipe the recorded action supplies the timing and recovery. The hinge limits out-of-plane correction when a target exceeds shoulder rotation. The selected palm approaches the live ball during the jab step. A winning roll can dislodge it only if the previous drawn palm was within 15 cm of its center and facing it within 60 degrees. Read that position before the next movement update. A moving dribble can still escape during the final 40 ms of the swing.
+
+Run these scenes at fixed 60 fps with Godot Movie Maker. Both use normal controller actions. The game controls the defense, shot results, clock, and simulation of opposing possessions.
+
+- `godot --fixed-fps 60 --write-movie build/extended.avi res://tests/extended.tscn -- sideline` follows eight live sequences. Omit `-- sideline` for the game camera.
+- `godot --fixed-fps 60 --write-movie build/pressure.avi res://tests/pressure.tscn` holds the dribble after advancing. The default seed is 41. This scene never calls the steal routine or reassigns possession.

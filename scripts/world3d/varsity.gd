@@ -80,12 +80,32 @@ func _cut(rows: Array, x := 0.0, side := 0, count := 16) -> void:
 				st.set_color(row[5])
 				st.set_bones(PackedInt32Array([b,other,0,0]))
 				st.set_weights(PackedFloat32Array([1.-w,w,0,0]))
+				p = _tailor(p, data[4])
 				st.add_vertex(_fit(p,data[4]) if court else p)
 		for i in count:
 			var l := first+i
 			var h := first+(i+1)%count
 			for k in ([l,h,l+count,h,h+count,l+count] if side==1 else [l,l+count,h,h,l+count,h+count]):
 				st.add_index(k)
+
+# Shape the garment around its own axis. Keep joint centres and contact
+# surfaces (hands, shoes) fixed on both rigs.
+func _tailor(p: Vector3, bone: String) -> Vector3:
+	if bone in ["Head", "Neck"]:
+		p.y -= 0.084 if court else 0.026
+		p.z -= 0.046 if court else 0.009
+		p.x *= 0.92
+	elif bone.ends_with("Arm"):
+		p.y = 1.5 + (p.y - 1.5) * 0.83
+		p.z = -0.04 + (p.z + 0.04) * 0.81
+	elif bone.ends_with("Leg"):
+		var axis := 0.114 * signf(p.x)
+		p.x = axis + (p.x - axis) * 0.89
+		p.z = -0.04 + (p.z + 0.04) * 0.82
+	elif bone in ["Hips", "Spine", "Chest", "UpperChest"]:
+		p.x *= lerpf(0.84, 0.97, smoothstep(1.15, 1.5, p.y))
+		p.z = -0.04 + (p.z + 0.04) * 0.77
+	return p
 
 func _detail(p: Vector3, size: Vector3, color: Color, bone := "Head", n := 10) -> void:
 	var rings := []
@@ -162,21 +182,21 @@ func _head() -> void:
 		[1.747,.101,.12,-.07,h,SKIN],[1.783,.096,.11,-.072,h,HAIR],
 		[1.838,.074,.08,-.07,h,HAIR],[1.849,.01,.01,-.07,h,HAIR]])
 	_detail(Vector3(0,1.729,-.115),Vector3(.108,.115,.095),HAIR)
-	_detail(Vector3(0,1.663,.054),Vector3(.021,.027,.018),Color("a96041"))
-	_detail(Vector3(0,1.622,.049),Vector3(.034,.005,.006),Color("52242a"))
+	_detail(Vector3(0,1.663,.054),Vector3(.017,.029,.014),Color("a96041"))
+	_detail(Vector3(0,1.622,.049),Vector3(.028,.003,.005),Color("52242a"))
 	for s in [-1,1]:
 		_detail(Vector3(.1*s,1.672,-.055),Vector3(.016,.034,.021),SKIN)
 		_detail(Vector3(.111*s,1.652,-.04),Vector3(.008,.008,.008),WHITE)
-		_detail(Vector3(.041*s,1.69,.046),Vector3(.021,.009,.008),WHITE)
-		_detail(Vector3(.04*s,1.69,.053),Vector3(.009,.01,.005),HAIR)
-		_detail(Vector3(.043*s,1.71,.047),Vector3(.03,.007,.009),HAIR)
+		_detail(Vector3(.041*s,1.69,.046),Vector3(.016,.005,.006),Color("c8a68d"))
+		_detail(Vector3(.04*s,1.69,.053),Vector3(.007,.006,.004),HAIR)
+		_detail(Vector3(.043*s,1.704,.047),Vector3(.025,.005,.008),HAIR)
 	_cut([[1.728,.11,.135,-.077,h,WHITE],[1.758,.113,.135,-.077,h,WHITE]])
 	for j in 3:
 		for i in 12:
 			var a := TAU*(i+j*.4)/12.
 			var r := .082-j*.025
-			_detail(Vector3(cos(a)*r,1.794+j*.03+.009*sin(3*a),-.078+1.29*r*sin(a)),
-				Vector3(.047,.049,.047),HAIR.lightened(.025*(i%3)),h,7)
+			_detail(Vector3(cos(a)*r,1.794+j*.023+.006*sin(3*a),-.078+1.29*r*sin(a)),
+				Vector3(.032,.032,.032),HAIR.lightened(.025*(i%3)),h,7)
 
 ## Reuse the game skeleton so the ball, contest and contact code see exactly
 ## the same joint transforms. Only the bind vertices and weights differ.

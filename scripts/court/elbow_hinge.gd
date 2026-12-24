@@ -200,15 +200,31 @@ func _palm_contact(sk: Skeleton3D, d: Dictionary, g: Dictionary) -> void:
 func _palm_out_of(sk: Skeleton3D, d: Dictionary, g: Dictionary) -> void:
 	var center: Vector3 = _to_sk(sk, g["face"])
 	var radius: float = (_to_sk(sk, g["point"]) - center).length()
-	var palm: Vector3 = _palm(sk, d)[0]
+	var sample := _palm(sk, d)
+	var palm: Vector3 = sample[0]
 	var off: Vector3 = palm - center
+	# A swipe that cannot open the palm within the wrist limits glances
+	# past the ball. Preserve the reach arc instead of forcing more twist.
+	if g.get("swipe", false) and (sample[1] as Vector3).dot(-off.normalized()) < 0.6:
+		radius = maxf(radius, 0.18 / sk.global_transform.basis.get_scale().x)
 	if radius <= 0.0 or off.length() >= radius or off.length() < 1e-5:
 		return
 	var ids: Array = d["ids"]
 	var u: Transform3D = sk.get_bone_global_pose(ids[0])
 	var s: Vector3 = u.origin
-	var want: Vector3 = center + off.normalized() * radius
-	var swing: Quaternion = Quaternion((palm - s).normalized(), (want - s).normalized())
+	# Swing along the arm's sphere. Projecting straight out from the ball
+	# can leave the arm pointing in exactly the same direction on a jab.
+	var arm := palm - s
+	var axis := center - s
+	var span := arm.length() * axis.length()
+	if span < 1e-6:
+		return
+	var angle := acos(clampf((arm.length_squared() + axis.length_squared() - radius * radius) / (2.0 * span), -1.0, 1.0))
+	var tangent := arm.slide(axis.normalized()).normalized()
+	if tangent.is_zero_approx():
+		tangent = Vector3.UP.slide(axis.normalized()).normalized()
+	var want := axis.normalized() * cos(angle) + tangent * sin(angle)
+	var swing := Quaternion(arm.normalized(), want.normalized())
 	sk.set_bone_global_pose(ids[0], Transform3D(Basis(swing) * u.basis, u.origin))
 	_fix_arm(sk, d)
 
@@ -263,8 +279,12 @@ func _fix_arm(sk: Skeleton3D, d: Dictionary) -> void:
 		var theta: float = clampf(raw, 0.0, FLEX_MAX)
 		lb = Basis(h, theta) * lb
 		var now_dir: Vector3 = (lb * fdir_l).normalized()
-		if is_equal_approx(theta, raw) and now_dir.angle_to(f) > 0.001:
-			lb = Basis(Quaternion(now_dir, f)) * lb  # small residual (rest arm not dead straight)
+		# Only correct small bind-pose offsets. Chasing a target far out
+		# of plane after limiting shoulder twist breaks the elbow hinge.
+		var residual := now_dir.angle_to(f)
+		if is_equal_approx(theta, raw) and residual > 0.001:
+			var correction := Quaternion(now_dir, f)
+			lb = Basis(Quaternion.IDENTITY.slerp(correction, minf(1.0, deg_to_rad(15.0) / residual))) * lb
 		# (when the bend was clamped the wrist moves with it: an elbow can't fold further)
 		neutral = lb
 		# 3. The hand's twist about the forearm (relative to a flat, untwisted

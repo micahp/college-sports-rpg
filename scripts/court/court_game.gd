@@ -323,6 +323,14 @@ func _tick_live(delta: float) -> void:
 	# The building gets louder late in a close game.
 	_audio.set_crowd_energy((1.0 - clampf(_clock / 240.0, 0.0, 1.0)) * (1.0 - clampf(absf(_team_score - _opp_score) / 10.0, 0.0, 1.0)))
 
+	# Read the previous drawn frame before movement reprojects its hand
+	# onto the next body transform. A winning roll still needs real contact.
+	if not _reach.is_empty() and not _reach.resolved and _reach.has("odds"):
+		var defender: Actor = _reach.d
+		var side: String = _reach.side
+		var palm := defender.hand_position(side) + defender.palm_offset(side)
+		var to_ball := _ball.position - palm
+		_reach.contact = to_ball.length() <= BALL_FLOOR + 0.02 and defender.palm_normal(side).dot(to_ball.normalized()) >= 0.5
 	_move_user(delta)
 	_move_mates(delta)
 	_move_defense(delta)
@@ -1296,8 +1304,14 @@ func _tick_reach(delta: float) -> void:
 	var rd: Actor = r["d"]
 	r["t"] = float(r["t"]) + delta
 	if float(r["t"]) >= SWIPE_HIT_T - 0.05 and not r.has("odds") and _ball_mode == "held":
-		r["odds"] = _poke_odds(rd)  # frozen as the hand arrives: animation and resolve agree
-	if not bool(r["resolved"]) and float(r["t"]) >= SWIPE_HIT_T:
+		r["odds"] = _poke_odds(rd)
+	var struck := bool(r.get("contact", false)) and _swipe_connects(rd)
+	if not bool(r["resolved"]) and (struck or float(r["t"]) >= SWIPE_HIT_T):
+		if _swipe_connects(rd) and not r.get("contact", false):
+			# Let the swing finish when the dribble is moving away.
+			if float(r["t"]) < SWIPE_HIT_T + 0.04:
+				return
+			r["odds"] = {"reach_ok": false, "p": 0.0}
 		r["resolved"] = true
 		_resolve_reach(rd)
 	if float(r["t"]) >= REACH_TIME:
@@ -1340,7 +1354,7 @@ func _poke_odds(d: Actor) -> Dictionary:
 		"p": 0.42 * exposed * float(_opp.get("aggr", 1.0)) * (1.1 - skill * 0.6) * contact}
 
 
-## Before the swipe resolves: will this one knock it loose? (After, the ball
+## Before resolution, does the roll warrant a full extension? (After, the ball
 ## being loose says.) Without dice (a staged test) it is assumed to connect.
 func _swipe_connects(d: Actor) -> bool:
 	if bool(_reach.get("resolved", false)):
@@ -1903,28 +1917,31 @@ func _pose_release() -> void:
 	a.palm_to("R", wrist + to_rim * 0.5 + Vector3.DOWN * 1.0, w)
 
 
-## The baked full-body clip owns the entire swipe chain. Game timing and contact
-## resolution stay independent from the visual hand trajectory.
-const SWIPE_HIT_T: float = 0.26     # palm meets the ball (the swipe resolves here)
+## The clip drives the step and recovery. The palm tracks the live ball,
+## and the drawn pose determines whether a winning roll actually connects.
+const SWIPE_HIT_T: float = 0.26
 ## The jab step: for the first part of the swipe he steps until his body is
 ## this far from the ball (across the floor), then the normal guard resumes.
 const SWIPE_STEP_T: float = 0.30
 const SWIPE_STEP_TO_M: float = 0.55
 
 
-func _pose_swipe(d: Actor, _bp: Vector3) -> void:
+func _pose_swipe(d: Actor, bp: Vector3) -> void:
 	d.mocap_swipe_active = true
-	# The selected right/left clip already includes torso, both shoulders, both
-	# elbows, wrists, and recovery. No wrist target, pole solve, or palm modifier
-	# may rewrite that chain during the action.
-	d.hand("R", Vector3.ZERO, 0.0)
-	d.hand("L", Vector3.ZERO, 0.0)
-	d.palm_on("R", Vector3.ZERO, Vector3.ZERO, 0.0)
-	d.palm_on("L", Vector3.ZERO, Vector3.ZERO, 0.0)
-	d.lean_at = Vector3.ZERO
-	d.lean_amount_goal = 0.0
-	d.lean_twist_goal = 0.0
-	d.crouch_goal = -1.0
+	var t := float(_reach["t"])
+	var side: String = _reach["side"]
+	var center: Vector3 = _reach.get("ball_at", bp)
+	var load := smoothstep(0.0, 0.19, t) * (1.0 - smoothstep(0.28, 0.49, t))
+	d.lean_at = center
+	d.lean_amount_goal = 0.58 * load
+	d.lean_twist_goal = (0.28 if side == "L" else -0.28) * load
+	d.crouch_goal = 0.55 * load
+	var close := smoothstep(0.20, SWIPE_HIT_T, t) if _reach.has("odds") and _swipe_connects(d) else 0.0
+	var radius := lerpf(0.235, 0.128, close)
+	var radial := (d.shoulder_position(side) - center).normalized()
+	var weight := smoothstep(0.08, 0.22, t) * (1.0 - smoothstep(0.29, 0.46, t))
+	if weight > 0.0:
+		d.palm_on(side, center + radial * radius, center, weight)
 
 
 # =============================================================================

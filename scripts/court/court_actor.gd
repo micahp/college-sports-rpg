@@ -178,7 +178,6 @@ var _action_time: float = 0.0
 var _stance_hands: bool = false  # this frame the default stance placed the hands (see elbow_hint)
 var _sway_t: float = 0.0
 var _guard_amt: float = 0.0
-var _hinge_w: float = 1.0  # elbow_hinge's influence, faded on and off (CORRECTION_FADE)
 var _stance_arms_amt: float = 0.0  # 1 while the standing stance plays the recorded defender arms
 var _ik: Dictionary = {}  # side -> {ik, target, pole}
 var _arm_reach: Dictionary = {}  # measured upper-arm + forearm length, in world units
@@ -329,7 +328,7 @@ func animate(delta: float) -> void:
 	var crouch_want: float = 0.55 if stance and (_gait == "Idle" or _gait == "Backpedal") else 0.0
 	if crouch_goal >= 0.0:
 		crouch_want = crouch_goal
-	if jumping:
+	if jumping or contest_lift > 0.0:
 		_crouch_now = move_toward(_crouch_now, 0.0, delta / SHOT_FADE_IN)
 	else:
 		_crouch_now = move_toward(_crouch_now, crouch_want, delta * (6.0 if crouch_goal >= 0.0 else 4.0))
@@ -337,25 +336,16 @@ func animate(delta: float) -> void:
 	_lean_twist = move_toward(_lean_twist, lean_twist_goal, delta * 9.0)
 	if _reach_lean != null:
 		_reach_lean.set("target", lean_at)
-		_reach_lean.set("disabled", swipe_chain_active)
-		_reach_lean.influence = 0.0 if swipe_chain_active else 1.0
-		_reach_lean.set("amount", 0.0 if swipe_chain_active else _lean_amount)
-		_reach_lean.set("twist", 0.0 if swipe_chain_active else _lean_twist)
+		_reach_lean.set("disabled", false)
+		_reach_lean.influence = 1.0
+		_reach_lean.set("amount", _lean_amount)
+		_reach_lean.set("twist", _lean_twist)
 	if _elbow_hinge != null:
-		# Hand over instead of switching: the hinge rebuilds both arms, so turning
-		# it off in one frame (dribble -> stance) moved a wrist ~30 cm at once
-		# (court_runtime_qa "defense: stance" pose pop). The swipe chain still cuts
-		# it immediately: the baked clip owns the arms from its first frame.
-		var hinge_on: bool = not swipe_chain_active and (not idle_hands or not _palm_goals.is_empty())
-		if swipe_chain_active or shooting:
-			_hinge_w = 0.0
-		else:
-			_hinge_w = move_toward(_hinge_w, 1.0 if hinge_on else 0.0, delta / CORRECTION_FADE)
-		_elbow_hinge.active = _hinge_w > 0.001
-		_elbow_hinge.influence = _hinge_w
+		# Keep one continuous elbow constraint through guard, swipe and recovery.
+		_elbow_hinge.active = not shooting
 		_elbow_hinge.set("rebound_grip", rebound_hands)
 		_elbow_hinge.set("clap_forward", facing() if _clap_t > 0.0 else Vector3.ZERO)
-		_elbow_hinge.set("palm_goal", {} if swipe_chain_active else _palm_goals.duplicate())
+		_elbow_hinge.set("palm_goal", _palm_goals.duplicate())
 		# Contest: the arm IK is the one owner of the elbow (docs/animation/OWNERSHIP.md).
 		_elbow_hinge.set("keep_swivel", contest_lift > 0.001)
 	# Contest palms twist about the forearm first (hand_aim.gd).
@@ -489,6 +479,10 @@ func animate(delta: float) -> void:
 	# finish and starts the new clip at the same point in the stride.
 	_switch_wait = maxf(0.0, _switch_wait - delta)
 	var gait: String = _pick_gait(s)
+	# On a possession change the runner can already be shuffling while
+	# the carry layer fades. Don't finish a forward stride across that plant.
+	if _carry > 0.0 and gait != _gait and gait in ["SlideL", "SlideR"]:
+		_switch_wait = 0.0
 	if gait != _gait and (_switch_wait <= 0.0 or _gait == ""):
 		_gait = gait
 		_switch_wait = 0.22
@@ -841,10 +835,20 @@ func palm_offset(side: String) -> Vector3:
 	return (wb * axis_l).normalized() * 0.08 + (wb * palm_l).normalized() * 0.02
 
 
+## World normal from the same final hand transform as palm_offset.
+func palm_normal(side: String) -> Vector3:
+	if _pose_tap == null or not _pose_tap.call("has_pose"):
+		return Vector3.ZERO
+	var bone := _skeleton.find_bone(ARM_BONES[side][2])
+	var rest := _skeleton.get_bone_global_rest(bone).basis.orthonormalized()
+	var drawn: Basis = _pose_tap.call("hand_basis", side)
+	return (drawn * (rest.inverse() * Vector3.DOWN)).normalized()
+
+
 ## Put the middle of a palm on `point`, open toward `face`: solved last, on
 ## the final body (elbow_hinge.gd), within elbow and wrist limits.
 func palm_on(side: String, point: Vector3, face: Vector3, weight: float = 1.0) -> void:
-	_palm_goals[side] = {"point": point, "face": face, "weight": weight}
+	_palm_goals[side] = {"point": point, "face": face, "weight": weight, "swipe": mocap_swipe_active}
 
 
 var _palm_goals: Dictionary = {}
