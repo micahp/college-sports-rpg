@@ -117,11 +117,11 @@ arm up to 40 deg, a hand 37 cm off). Not fixed; clip_fidelity fails on them.
 
 | Action | Hand | Elbow | Status |
 |---|---|---|---|
-| Shot contest | procedural arm raise (`court_game` contest block) driving the IK (9) target: starts from the drawn hands, swings each hand up around its shoulder (arc, elbow bent mid-swing), lead arm on the shooter's side, trail +0.08 s, after a 0.12 s reaction; top = straight arms over the shoulders past full reach; hands lean toward the ball after launch; down over 0.35 s from touchdown. Palms: hand_aim (11) twist-first toward the release point. | IK pole (9) eased from the elbow's own direction at the start to forward-and-out at the top (`contest_pole`); hinge only enforces limits (`keep_swivel`); clearance off; faces the shooter | **measured and gated** (contest_pose_check: top pose frames 40-66, no drop, lead arm leads, no snap, arms down after landing) |
+| Shot contest | procedural arm raise (`court_game` contest block) driving the IK (9) target: starts from the drawn hands, swings each hand up around its shoulder (arc, elbow bent mid-swing), lead arm on the shooter's side, trail +0.08 s, after a 0.12 s reaction; top = straight arms over the shoulders past full reach; hands lean toward the ball after launch; down over 0.35 s from touchdown. Palms: hand_aim (11) twist-first toward the release point. | IK pole (9) eased from the elbow's own direction at the start to outward and slightly forward at the top (`contest_pole`); hinge only enforces limits (`keep_swivel`); clearance off; faces the shooter | **measured and gated** (contest_pose_check: top pose frames 40-66, no drop, lead arm leads, no snap, arms down after landing) |
 | Jump-shot release (shooter's right wrist, from launch to the clip's end) | release motion via palm_to -> hand_aim (11), `court_game._pose_release`: snap to a palm-down gooseneck over 0.08 s, hold, hand back over the clip's last 0.3 s. The CMU clip has no hand motion (wrist 0 deg throughout). | clip (1) | measured (jumpshot_fidelity `R_wrist_bend`: -15 set, +60 follow-through) |
 | Swipe | SwipeCMU (1), trunk (7), live palm contact (12) | hinge (12) limits the recorded pose. Wrist IK and arm clearance stay off | `swipe_pose_checks` |
 | Rebound | IK (9) + palm contact (12) | IK pole (9); hinge `rebound_grip` (no swivel) | see `rebound-gather.md` |
-| Dribble | clip arms (1), wrist IK (9), palm aim (11), hinge (12) places the active palm on the upper ball surface through contact. Blend over 8% of the cycle on each flight edge. Release with the old hand and receive with the new hand. | clip | physique_gameplay checks palm gap and facing during contact |
+| Dribble | clip arms (1), wrist IK (9), palm aim (11), hinge (12) places the active palm on the upper ball surface through contact. Blend over 8% of the cycle on each flight edge using the hand path during flight. Release with the old hand and receive with the new hand. | wrist IK pole, then bounded hinge | physique_gameplay checks palm gap and facing during contact |
 | Catch, pass, screen, stance, calling for the ball | IK (9), then clearance (10) | IK pole, then clearance, then hinge swivel (12) | **still multiple owners**: next to fix |
 
 ### Legs and hips, by action
@@ -374,3 +374,34 @@ External viewing targets: ESPN NBA 2K5 (youtube.com/watch?v=ZoROg5K3v5c&t=470s)
 and NBA Live 2005 (youtube.com/watch?v=lleav7IRNVc&t=404s). Review the full
 drive, change of hand, retreat and first recovery stride at normal speed.
 The PS2 video streams could not be visually verified during this iteration.
+
+### Elbow continuity in the Yard replay
+
+Run `godot --headless --fixed-fps 60 tests/physique_gameplay.tscn` and repeat
+with `-- muscular`. Seed 335 exercises a right hand drive and crossover,
+layup, applause, defensive recovery, contest and left hand gather into a shot.
+The test samples both arms after the last modifier evaluation of each tick,
+including actions and dead balls. At a new possession the Yard teleports both
+players. Keep the anatomical checks there and reset the frame difference.
+The 25 degree flexion and 35 degree live shoulder rotation step limits are
+regression thresholds at 60 Hz. BodyMetrics checks the separate joint limits.
+
+- At tick 214 the wrist target used to pull the arm nearly straight before
+  palm contact locked it. The higher catch and release leave elbow travel.
+  The hand curve alone supplies follow-through. During flight the fading
+  palm constraint follows this curve instead of chasing the departing ball.
+- During the layup the hinge keeps the incoming elbow plane. The old second
+  swivel search rolled the left upper arm 64 degrees at tick 289. The
+  applause IK and palm orientation fade together at both ends of the clap.
+- At tick 495 the contest pole drove the shoulder to its twist limit. An
+  outward pole reduces the abrupt extension as the wrist rises overhead.
+- At tick 715 the shooter lost the final dribble pose when IK switched off.
+  The graph now holds six local rotations sampled by pose_tap under the
+  existing JumpShot fade. The shot still owns the arms after the blend.
+  When retargeting the release, transfer shooting-arm roll above 90 degrees
+  to the forearm with paired inverse rotations at matching keys. This
+  preserves the wrist path without a runtime modifier on the shooter.
+
+The previous build df3c25a failed this replay with a 72.5 degree elbow step
+and five shoulder violations. Both builds use the same controller inputs.
+This does not measure the uniform or skin surface, nor every 5v5 interaction.

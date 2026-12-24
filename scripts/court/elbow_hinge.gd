@@ -264,9 +264,10 @@ func _fix_arm(sk: Skeleton3D, d: Dictionary) -> void:
 	var hb_want: Basis = w.basis.orthonormalized()
 	if clap_forward != Vector3.ZERO and d.has("hand_axes"):
 		var inverse := sk.global_transform.basis.inverse()
-		var along := (inverse * (clap_forward + Vector3.UP * 0.35)).normalized()
+		var along := (inverse * (clap_forward.normalized() + Vector3.UP * 0.35)).normalized()
 		var edge := (inverse * Vector3.UP).slide(along).normalized()
-		hb_want = Basis(along, edge, along.cross(edge)) * (d["hand_axes"] as Basis).inverse()
+		var clap := Basis(along, edge, along.cross(edge)) * (d["hand_axes"] as Basis).inverse()
+		hb_want = hb_want.slerp(clap, minf(clap_forward.length(), 1.0))
 	var lb: Basis
 	var neutral: Basis
 	var fa: Vector3

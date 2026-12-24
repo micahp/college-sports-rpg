@@ -126,6 +126,8 @@ var has_ball: bool = false
 var _model: Node3D
 var _anim: AnimationPlayer
 var _tree: AnimationTree
+var _gather_pose := Animation.new()
+var _gather_left := 0.0
 var _act_node: AnimationNodeAnimation
 var _uact_node: AnimationNodeAnimation
 var _swipe_node: AnimationNodeAnimation
@@ -342,14 +344,17 @@ func animate(delta: float) -> void:
 		_reach_lean.influence = 1.0
 		_reach_lean.set("amount", _lean_amount)
 		_reach_lean.set("twist", _lean_twist)
+	var clap_weight := smoothstep(0.0, CORRECTION_FADE, minf(_clap_t, CLAP_TIME - _clap_t))
 	if _elbow_hinge != null:
 		# Keep one continuous elbow constraint through guard, swipe and recovery.
 		_elbow_hinge.active = not shooting
 		_elbow_hinge.set("rebound_grip", rebound_hands)
-		_elbow_hinge.set("clap_forward", facing() if _clap_t > 0.0 else Vector3.ZERO)
+		_elbow_hinge.set("clap_forward", facing() * clap_weight)
 		_elbow_hinge.set("palm_goal", _palm_goals.duplicate())
-		# Contest: the arm IK is the one owner of the elbow (docs/animation/OWNERSHIP.md).
-		_elbow_hinge.set("keep_swivel", contest_lift > 0.001)
+		# Retain the contest pole or the layup clip's own elbow plane. A second
+		# swivel search rolled the trailing arm across the chest on descent.
+		var laying_up := _action_time > 0.0 and _act_node != null and _act_node.animation == &"Layup"
+		_elbow_hinge.set("keep_swivel", contest_lift > 0.001 or laying_up)
 	# Contest palms twist about the forearm first (hand_aim.gd).
 	for aim: SkeletonModifier3D in [_hand_aim, _hand_aim_l]:
 		if aim != null:
@@ -370,10 +375,10 @@ func animate(delta: float) -> void:
 		var half: float = lerpf(0.03, 0.2, apart)
 		hand_r = body_point(0.36, half, 1.25)
 		hand_l = body_point(0.36, -half, 1.25)
-		w_r = 1.0
-		w_l = 1.0
-		goal_w_r = 1.0
-		goal_w_l = 1.0
+		w_r = clap_weight
+		w_l = clap_weight
+		goal_w_r = clap_weight
+		goal_w_l = clap_weight
 	lean_now = lerpf(lean_now, lean_goal + (0.35 if stagger > 0.0 else 0.0), minf(1.0, 9.0 * delta))
 	if _feet != null:
 		_feet.set("floor_y", global_position.y)
@@ -470,6 +475,8 @@ func animate(delta: float) -> void:
 				# snapping: a palm turned by up to ~180 deg otherwise flips back in
 				# one frame when the dribble ends.
 				aim.set("weight", move_toward(float(aim.get("weight")), 0.0, delta / CORRECTION_FADE))
+	_tree.set("parameters/gather/blend_amount", float(_gather_left > 0.0))
+	_gather_left = maxf(0.0, _gather_left - delta)
 	_action_time = maxf(0.0, _action_time - delta)
 	var s: float = Vector2(vel.x, vel.z).length()
 	if face_lock:
@@ -713,17 +720,13 @@ func _hands_clip() -> String:
 func _source_hand(side: String) -> Vector3:
 	if _hands_clip() == "DribbleRun":
 		var t: Dictionary = _dribble_curve()
-		var spot: Vector3 = _dribble_spot()
-		var mine: float = -1.0 if side == "R" else 1.0
-		spot = spot - Basis(Vector3.UP, _model.rotation.y) * Vector3(CourtDribble.LOCAL.x * -_ball_x * _model.scale.x, 0.0, 0.0) 			+ Basis(Vector3.UP, _model.rotation.y) * Vector3(CourtDribble.LOCAL.x * -mine * _model.scale.x, 0.0, 0.0)
+		var spot: Vector3 = _dribble_spot(-1.0 if side == "R" else 1.0)
 		var phase := _dribble_phase(t)
-		var release := float(t.contact)
-		var flight := clampf((phase - release) / (1.0 - release), 0.0, 1.0)
 		# Curve describes the palm. The IK controls the wrist, one palm
 		# length behind it. Follow through, then lift to receive the ball.
-		spot -= facing() * (0.076 + 0.045 * sin(TAU * flight))
+		spot -= facing() * 0.076
 		spot.y = global_position.y + CourtDribble.sample(t["hand"], phase) * _model.scale.x
-		spot.y += 0.018 - 0.055 * sin(TAU * flight)
+		spot.y += 0.018
 		return spot
 	var clip: String = _hands_clip()
 	var table: Dictionary = _hands_table().get(clip, {})
@@ -949,11 +952,9 @@ func elbow_hint(side: String) -> Vector3:
 		var cradle := right() * sgn * 0.50 + Vector3.DOWN * 0.85
 		return reach.lerp(cradle, rebound_fold)
 	if contest_lift > 0.001:
-		# A shot contest is arms straight up. The arm is nearly extended, so the
-		# pole only picks which way the slight elbow bend points: forward and a
-		# little out, as in the reference photos. The old pole (out and DOWN)
-		# pulled the elbows out to the side at shoulder height (flex 71-86 deg).
-		var top: Vector3 = (right() * sgn * 0.30 + facing() * 0.40 + Vector3.UP * 0.25).normalized()
+		# Keep the elbow outside the shoulder-wrist line on the way up.
+		# Too far forward exhausts shoulder twist and snaps the hinge straight.
+		var top: Vector3 = (right() * sgn * 0.46 + facing() * 0.27 + Vector3.UP * 0.06).normalized()
 		# During the raise the elbow points where it did when the raise began
 		# and eases to the top direction as the arm comes up. Holding the top
 		# direction for the whole swing asked the shoulder for more twist than
@@ -1036,6 +1037,14 @@ func action(anim_name: String, speed: float = 1.0, start: float = 0.0) -> void:
 		return
 	var length: float = _anim.get_animation(anim_name).length
 	start = clampf(start, 0.0, length - 0.1)
+	# The shot fades from the actual dribble, including the previous IK, not
+	# the unrelated raw running arms underneath it. No edits to the shot clip.
+	_gather_left = 0.0
+	if anim_name == "JumpShot" and team == 0 and _drib_w > 0.0 and _pose_tap != null and _pose_tap.has_pose():
+		for i in _gather_pose.get_track_count():
+			var bone := str(_gather_pose.track_get_path(i).get_concatenated_subnames())
+			_gather_pose.track_set_key_value(i, 0, _pose_tap.arm_rotations[bone])
+		_gather_left = SHOT_FADE_IN + 1.0 / 60.0
 	_act_node.animation = anim_name
 	_act_node.use_custom_timeline = start > 0.0
 	_act_node.start_offset = start
@@ -1270,7 +1279,26 @@ func _build_tree() -> void:
 	root.connect_node("swipe", 0, "upper")
 	root.connect_node("swipe", 1, "swipe_speed")
 	root.connect_node("act_speed", 0, "act")
-	root.connect_node("shot", 0, "swipe")
+	# Hold six arm rotations only underneath the shot's existing fade-in.
+	var gather := AnimationNodeBlend2.new()
+	gather.filter_enabled = true
+	for side: String in ARM_BONES:
+		for bone: String in ARM_BONES[side]:
+			var path := NodePath("%GeneralSkeleton:" + bone)
+			var track := _gather_pose.add_track(Animation.TYPE_ROTATION_3D)
+			_gather_pose.track_set_path(track, path)
+			_gather_pose.rotation_track_insert_key(track, 0.0, Quaternion.IDENTITY)
+			gather.set_filter_path(path, true)
+	var library := AnimationLibrary.new()
+	library.add_animation("Start", _gather_pose)
+	_anim.add_animation_library("Gather", library)
+	var held := AnimationNodeAnimation.new()
+	held.animation = "Gather/Start"
+	root.add_node("held", held)
+	root.add_node("gather", gather)
+	root.connect_node("gather", 0, "swipe")
+	root.connect_node("gather", 1, "held")
+	root.connect_node("shot", 0, "gather")
 	root.connect_node("shot", 1, "act_speed")
 	root.connect_node("output", 0, "shot")
 	_tree = AnimationTree.new()

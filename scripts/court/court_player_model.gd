@@ -520,7 +520,40 @@ static func _retarget_mocap(sources: Dictionary) -> void:
 				target.remove_track(t)
 			target.length = cmu_player.get_animation(spec[1]).length
 		Retarget.apply(_library.get_animation(clip), find_skeleton(src), cmu_player.get_animation(spec[1]), sk)
+		if clip == "JumpShot":
+			_limit_release_twist(_library.get_animation(clip), sk)
 	student.free()
+
+
+## Retargeted release can roll the nearly straight shooting arm beyond
+## its shoulder range. Transfer excess axial twist to the forearm at the
+## same key so elbow, wrist and hand keep their recorded world positions.
+static func _limit_release_twist(clip: Animation, sk: Skeleton3D) -> void:
+	var upper := sk.find_bone("RightUpperArm")
+	var lower := sk.find_bone("RightLowerArm")
+	var chest := sk.find_bone("UpperChest")
+	var u := clip.find_track(NodePath("%GeneralSkeleton:RightUpperArm"), Animation.TYPE_ROTATION_3D)
+	var l := clip.find_track(NodePath("%GeneralSkeleton:RightLowerArm"), Animation.TYPE_ROTATION_3D)
+	if mini(u, l) < 0 or mini(upper, mini(lower, chest)) < 0:
+		return
+	var tracks := Retarget._tracks_by_bone(clip)
+	var axis := sk.get_bone_rest(lower).origin.normalized()
+	var rest := (sk.get_bone_global_rest(chest).basis.inverse() * sk.get_bone_global_rest(upper).basis).orthonormalized()
+	for key in clip.track_get_key_count(u):
+		var time := clip.track_get_key_time(u, key)
+		var other := clip.track_find_key(l, time, Animation.FIND_MODE_EXACT)
+		if other < 0:
+			continue
+		var pose := Retarget._pose_globals(sk, clip, tracks, time)
+		var current: Basis = (pose[chest].basis.inverse() * pose[upper].basis).orthonormalized()
+		var q := (rest.inverse() * current).get_rotation_quaternion()
+		var roll := wrapf(2.0 * atan2(Vector3(q.x, q.y, q.z).dot(axis), q.w), -PI, PI)
+		var excess := roll - clampf(roll, -deg_to_rad(90.0), deg_to_rad(90.0))
+		if absf(excess) < 0.0001:
+			continue
+		var transfer := Quaternion(axis, excess)
+		clip.track_set_key_value(u, key, (clip.track_get_key_value(u, key) as Quaternion) * transfer.inverse())
+		clip.track_set_key_value(l, other, transfer * (clip.track_get_key_value(l, other) as Quaternion))
 
 
 ## Adapt the retargeted CMU 56_04 reach as linked joints. The torso and free arm

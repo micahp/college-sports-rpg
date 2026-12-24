@@ -1775,7 +1775,13 @@ func _pose_all(delta: float = 1.0 / 60.0) -> void:
 				var side := h._drib_side
 				if h._crossing and phase < release + 0.08:
 					side = "L" if side == "R" else "R"
-				h.palm_on(side, bp + Vector3.UP * CourtDribble.RADIUS, bp, weight)
+				var center := bp
+				# During flight keep the fading aim on the hand curve. Chasing the
+				# descending ball here extended the elbow a second time.
+				if phase > release:
+					center = h._dribble_spot(-1.0 if side == "R" else 1.0)
+					center.y = h._source_hand(side).y - 0.018 - 0.02 - CourtDribble.RADIUS
+				h.palm_on(side, center + Vector3.UP * CourtDribble.RADIUS, center, weight)
 	if _pass_pose_t > 0.0 and _pass_from != null:
 		_pass_from.hand("R", _pass_from.body_point(0.6, 0.15, 1.3), 1.0)
 		_pass_from.hand("L", _pass_from.body_point(0.6, -0.15, 1.3), 1.0)

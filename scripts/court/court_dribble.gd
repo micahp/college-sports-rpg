@@ -7,8 +7,8 @@ extends RefCounted
 ## always agree. Heights are for a 1.81 m player, ball centre above the floor.
 
 const RADIUS: float = 0.12
-const Y_RELEASE: float = 0.88
-const Y_CATCH: float = 0.84
+const Y_RELEASE: float = 0.95
+const Y_CATCH: float = 0.98
 ## Where the ball bounces relative to the player (model space: -x is his right).
 const LOCAL: Vector3 = Vector3(-0.30, 0.0, 0.32)
 const GRAVITY: float = 9.81

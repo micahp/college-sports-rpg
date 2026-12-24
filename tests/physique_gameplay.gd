@@ -6,6 +6,14 @@ var player: Node3D
 var max_speed := 0.0
 var gaits := {}
 var peak_curve := 0.0
+const BodyMetrics = preload("res://tests/body_metrics.gd")
+var metrics := BodyMetrics.new()
+var arms := {}
+var prior := {}
+var arm_frames := 0
+var arm_faults := 0
+var peak_step := 0.0
+var peak_roll := 0.0
 var contacts := 0
 var worst_gap := 0.0
 var min_facing := 1.0
@@ -40,6 +48,23 @@ func _ready() -> void:
 			layer.visible = false
 	for frame in 970:
 		await get_tree().physics_frame
+		# Consume only the final modifier pass. A shot can evaluate twice in a tick.
+		# A new Yard possession teleports both players to their starting positions.
+		if last != court.Phase.LIVE and court._phase == court.Phase.LIVE:
+			prior.clear()
+		for side in arms:
+			var arm: Dictionary = arms[side]
+			var fault := BodyMetrics.arm_faults(arm)
+			if not fault.is_empty():
+				arm_faults += 1
+				if arm_faults <= 5: print("arm ", frame, side, " ", fault)
+			if prior.has(side):
+				peak_step = maxf(peak_step, absf(arm.flex - prior[side].flex))
+				if court._phase == court.Phase.LIVE:
+					peak_roll = maxf(peak_roll, absf(arm.sh_twist - prior[side].sh_twist))
+			prior[side] = arm
+			arm_frames += 1
+		arms.clear()
 		if last != court._phase:
 			last = court._phase
 			print(frame," phase ",last," defending ",court.defending," score ",court._team_score," ",court._opp_score)
@@ -96,7 +121,10 @@ func _ready() -> void:
 	print("cross ", crossed, " retreat ", retreat, " recovery ", recovery, " wrong steps ", bad_steps)
 	print("dribble contacts ", contacts, " max surface error m ", worst_gap, " minimum facing ", min_facing)
 	var contact_ok := contacts >= 50 and worst_gap <= 0.02 and min_facing >= 0.9
-	get_tree().quit(0 if contact_ok and crossed and retreat and recovery and bad_steps == 0 and trip >= 3 and defended and max_speed >= 4.0 and frames_measured > 250 and peak_curve <= 22.0 and gaits.has("Jog") and (gaits.has("SlideL") or gaits.has("SlideR") or gaits.has("Backpedal")) else 1)
+	print("arm samples ", arm_frames, " faults ", arm_faults, " max elbow step ", peak_step, " live shoulder roll step ", peak_roll)
+	# Replay thresholds at 60 Hz, independent of the anatomical bounds.
+	var arms_ok := arm_frames >= 1500 and arm_faults == 0 and peak_step < 25.0 and peak_roll < 35.0
+	get_tree().quit(0 if arms_ok and contact_ok and crossed and retreat and recovery and bad_steps == 0 and trip >= 3 and defended and max_speed >= 4.0 and frames_measured > 250 and peak_curve <= 22.0 and gaits.has("Jog") and (gaits.has("SlideL") or gaits.has("SlideR") or gaits.has("Backpedal")) else 1)
 
 ## Camera only. Keep the ball, both athletes and enough court in view; lower
 ## and more lateral than the gameplay camera so the spine is visible.
@@ -114,6 +142,8 @@ func _process(_delta: float) -> void:
 	camera.fov = 48.0
 
 func sample(sk: Skeleton3D) -> void:
+	for side in ["L", "R"]:
+		arms[side] = metrics.arm(sk, side)
 	if not is_instance_valid(player) or court._phase != court.Phase.LIVE or player.busy():
 		return
 	var pts: Array[Vector3] = []
