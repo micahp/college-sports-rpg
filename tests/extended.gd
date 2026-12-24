@@ -6,6 +6,7 @@ func _ready() -> void:
 	GameState.reset()
 	var args := OS.get_cmdline_user_args()
 	var comparison := args.has("comparison")
+	var close_comparison := comparison and args.has("close")
 	if "muscular" in OS.get_cmdline_user_args():
 		GameState.physique = "Muscular"
 	GameState.look_id = "look_a"
@@ -14,6 +15,8 @@ func _ready() -> void:
 		court.scenario = court.demo_scenario()
 		court.scenario["seed"] = 117
 	add_child(court)
+	if close_comparison:
+		court._layer.hide() # capture-only: keep the athletes unobscured, inputs remain active
 	if not (comparison or args.has("replay") or args.has("inputs")):
 		court._rng.seed = 117
 	var lens := Camera3D.new()
@@ -112,9 +115,11 @@ func _ready() -> void:
 			lens.current = true
 			var target: Vector3 = court._user.position.lerp(court._ball.position, 0.85 if last == court.Phase.SHOT else 0.35)
 			target.y = maxf(1.35, court._ball.position.y * 0.84) if last == court.Phase.SHOT else 1.35
+			if close_comparison:
+				target = court._user.position + Vector3.UP * 1.05
 			focus = target if frame == 0 or focus.distance_to(target) > 6.0 else focus.lerp(target, 0.12)
-			lens.position = focus + (Vector3(9.2, 4.6, 6.0) if comparison else Vector3(6.3, 1.85, 2.8))
-			lens.look_at(focus + Vector3(0,0,-0.7))
+			lens.position = focus + (Vector3(5.9, 1.9, 3.0) if close_comparison else (Vector3(9.2, 4.6, 6.0) if comparison else Vector3(6.3, 1.85, 2.8)))
+			lens.look_at(focus + (Vector3.ZERO if close_comparison else Vector3(0,0,-0.7)))
 		if last == court.Phase.FINAL or (trip >= (2 if comparison else (1 if short_run else 7)) and last == court.Phase.OPP and replay.is_empty()):
 			break
 	if input_path != "":

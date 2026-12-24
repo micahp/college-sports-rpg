@@ -333,3 +333,19 @@ modifier are not justified without phase-specific sole/ankle evidence.
 A better next experiment is a per-contact phase retiming or leg-chain
 correction with a shoe-to-shin limit and actual sole support samples,
 including a holdout set of cuts, stops and lateral steps.
+
+### Rejected source swaps and close capture
+
+A quick 10-second screening experiment replaced the Jog source with the
+existing CMU Run and its speed/strike/ground offsets, and separately with
+UAL Sprint at its authored 8.25 m/s speed (provisional Jog strike; not an
+adoption-quality retarget). The respective 5 m/s support slip was 2.83 and
+2.05 m/s, versus 0.13 m/s for calibrated Jog. The 3.9 m/s dribble slip
+was 2.25 and 1.74 m/s, versus 0.09. Both fail the measured-contact gate.
+Do not switch to the named Sprint clip just because the input is sprinting.
+
+For a closer, unobscured spectator view, use the same recorded inputs with
+`-- comparison close` (and `-- muscular` for the other physique).
+`--quit-after 850` before the scene path captures the 14-second excerpt
+covering the first two offensive actions. This only changes the test lens
+and hides the HUD; it does not change live court simulation or inputs.
