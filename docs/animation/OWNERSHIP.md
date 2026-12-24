@@ -189,3 +189,20 @@ Run these scenes at fixed 60 fps with Godot Movie Maker. Both use normal control
 
 - `godot --fixed-fps 60 --write-movie build/extended.avi res://tests/extended.tscn -- sideline` follows eight live sequences. Omit `-- sideline` for the game camera.
 - `godot --fixed-fps 60 --write-movie build/pressure.avi res://tests/pressure.tscn` holds the dribble after advancing. The default seed is 41. This scene never calls the steal routine or reassigns possession.
+
+## Dribble and loose-ball recovery
+
+- The varsity shoe and two lowest sock rings use the same foot bone. The shin takes over above the ankle. This closes the seam without changing the foot solver.
+- CourtActor owns the dribbling wrist offset and the opposite arm's stride swing. The sampled path describes the palm. The wrist trails it and follows through during flight. Forward locomotion switches between Walk, JogM and Jog. The old intermediate Run clip remains available for calibration.
+- CourtGame owns the ball after a strip. It retains incoming velocity and eases into the nearer hip pocket over 0.44 seconds. The leading palm and second palm get distinct targets and arrival times through the existing hinge. Rebounds keep their own catch path.
+- The Yard inherits those same actor and ball paths. Its rules alternate checks after each attempt or turnover. Gym spectators are baked samples of the campus rigs with shader motion, separate from the ten live skeletons.
+
+Run `godot --headless --fixed-fps 60 res://tests/pressure.tscn` for the seed 41 regression. The test requires at least ten contact samples, under 4.5 cm mean horizontal palm error, peak palm travel under 12 cm per frame during recovery, and at least three frames between arrivals. Against 1b06d1c, mean horizontal error fell from 7.4 to 1.6 cm, peak travel from 50.2 to 5.8 cm and arrivals separated by eight frames. This measures one strip, not every possible pickup.
+
+Run `godot --headless --fixed-fps 60 res://tests/yard_duel.tscn` to play through the final score using input actions. Add `-- clip` for three possessions. Use `-- sideline two-trips` with extended.tscn for the gym excerpt.
+
+In the swipe sweep, a running teammate asking for a pass could extend the upper arm 54 degrees behind the chest. The call target in CourtGame now sits lower and farther forward. Keep the 50 degree shoulder limit unchanged. Use `res://tests/swipe_pose_checks.tscn -- why` to distinguish this from faults in the guard's actual reach.
+
+The 60 Hz runtime QA measures single-support toe travel separately from its pass threshold. At 3.9 m/s with the ball this improved from 2.14 to 0.21 m/s. At 5 m/s off the ball it worsened from 0.13 to 0.58 m/s. Faster off-ball plants remain a limitation.
+
+Use `godot --headless --fixed-fps 60 res://tests/swipe_pose_checks.tscn -- seed=10 trace` to reproduce the timing check. The process probe can read last frame's skeleton with this frame's ball. At frames 7442 and 7443 in scenario index 15 the mixed sample reported 2.2 cm of penetration. The synchronized gap was 11.5 cm. Sample the contact reference and swipe time inside the final skeleton callback. The optional trace compares the old calculation to the synchronized gap. Contact and anatomical thresholds are unchanged.

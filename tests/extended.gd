@@ -12,6 +12,7 @@ func _ready() -> void:
 	add_child(lens)
 	lens.fov = 43.0
 	var trip := -1
+	var short_run := OS.get_cmdline_user_args().has("two-trips")
 	var tick := 0
 	var last := -1
 	var shot := false
@@ -78,7 +79,7 @@ func _ready() -> void:
 			focus = target if frame == 0 or focus.distance_to(target) > 6.0 else focus.lerp(target, 0.12)
 			lens.position = focus + Vector3(6.3, 1.85, 2.8)
 			lens.look_at(focus + Vector3(0,0,-0.7))
-		if last == court.Phase.FINAL or (trip >= 7 and last == court.Phase.OPP):
+		if last == court.Phase.FINAL or (trip >= (1 if short_run else 7) and last == court.Phase.OPP):
 			break
 	print("extended result ",court.result_dict())
-	get_tree().quit(0 if trip >= 4 else 1)
+	get_tree().quit(0 if trip >= (1 if short_run else 4) else 1)

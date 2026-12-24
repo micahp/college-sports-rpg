@@ -20,6 +20,9 @@ var _start_button: Button
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	Game.in_game = false
+	if _wants("yard"):
+		get_tree().change_scene_to_file.call_deferred("res://scenes/yard/duel.tscn")
+		return
 	if _wants("defenderlab"):
 		get_tree().change_scene_to_file.call_deferred("res://scenes/court/defender_lab.tscn")
 		return
@@ -138,6 +141,19 @@ func _build_main() -> Control:
 	cont.disabled = not has_save
 	cont.pressed.connect(func() -> void: Game.continue_game())
 	col.add_child(cont)
+	var play := HBoxContainer.new()
+	play.add_theme_constant_override("separation", 10)
+	col.add_child(play)
+	var gym := UIKit.button("Gym   ·   5 on 5", false, 50)
+	gym.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gym.pressed.connect(func() -> void:
+		GameState.look_id = "look_a"
+		get_tree().change_scene_to_file("res://scenes/court/court_game.tscn"))
+	play.add_child(gym)
+	var yard := UIKit.button("The Yard   ·   1 on 1", false, 50)
+	yard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	yard.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/yard/duel.tscn"))
+	play.add_child(yard)
 	var note: Label = UIKit.label("", 16, UIKit.MUTED)
 	note.name = "SaveNote"
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

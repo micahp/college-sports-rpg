@@ -142,7 +142,10 @@ func _leg(s: int) -> void:
 	var k := prefix+"LowerLeg"
 	var f := prefix+"Foot"
 	var x := .114*s
-	_cut([[.1,.041,.051,-.09,k,WHITE],[.218,.049,.062,-.082,k,NAVY],
+	# The lower sock ring shares the shoe control, so even a lifted
+	# heel or planted toe cannot expose a gap beneath the shin.
+	_cut([[.086,.039,.046,-.09,f,WHITE],[.134,.044,.051,-.09,f,WHITE],
+		[.185,.045,.054,-.083,k,WHITE],[.218,.049,.062,-.082,k,NAVY],
 		[.234,.05,.064,-.081,k,WHITE],[.249,.051,.065,-.08,k,GOLD],
 		[.264,.053,.069,-.08,k,SKIN],[.378,.073,.091,-.079,k,SKIN],
 		[.45,.066,.078,-.061,k,SKIN],[.54,.06,.077,-.038,k,SKIN,t,.49],
@@ -248,11 +251,11 @@ func _fit(p: Vector3, bone: String) -> Vector3:
 		var across := smoothstep(.43,.74,absf(p.x))
 		p.x = signf(p.x)*maxf(0.,absf(p.x)-.047+.036*across)
 		p.y -= .15-.03*across
-		p.z += .18
+		p.z += .18 + .023 * across
 	elif bone.ends_with("Leg"):
 		p.x *= .92
 		p.y = .467+(p.y-.543)*(.66 if p.y>.543 else .97) + .078*smoothstep(.81,.99,p.y)
-		p.z += .17
+		p.z += .17 + .041 * (1.0 - smoothstep(.18,.54,p.y))
 	elif bone in ["Neck","Head"]:
 		p.y -= .055
 		p.z += .234

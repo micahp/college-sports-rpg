@@ -458,7 +458,7 @@ func animate(delta: float) -> void:
 				var curve: Dictionary = _dribble_curve()
 				var ball: Vector3 = _dribble_spot()
 				ball.y = global_position.y + maxf(CourtDribble.RADIUS, CourtDribble.sample(curve["ball"], _dribble_phase(curve)) * _model.scale.x)
-				aim.set("target", ball)
+				aim.set("target", ball - facing() * 0.075)
 				aim.set("weight", _drib_w * float(_role[side]))
 			elif pw > 0.0:
 				aim.set("target", palm_at_r if side == "R" else palm_at_l)
@@ -543,7 +543,7 @@ func animate(delta: float) -> void:
 ## again. At each release the flight is solved here, in real time, from
 ## where the hand actually is to where it will be: constant speed across the
 ## floor, gravity in the air, one bounce. Between flights the ball is in the
-## hand. Nothing moves the arm to the ball.
+## hand. The wrist follows a separate curve through release and reception.
 func dribble_ball(_delta: float, floor_y: float) -> Vector3:
 	var t: Dictionary = _dribble_curve()
 	var phase: float = _dribble_phase(t)
@@ -606,13 +606,15 @@ func _dribble_phase(t: Dictionary) -> float:
 
 ## Beside him and a little ahead, where the ball bounces. Floor-level point;
 ## the caller sets the height.
-## Where the free hand rests while he dribbles: relaxed beside the hip.
+## The free hand rises and counter-swings with the stride at speed.
 func _free_hand(side: String = "L") -> Vector3:
 	var k: float = _model.scale.x
-	var sway: float = 0.02 * sin(TAU * _drib_t)
+	var pace := smoothstep(0.4, 3.6, vel.length())
+	var pump := sin(TAU * _stride) * pace * (1.0 if side == "L" else -1.0)
+	var sway: float = 0.025 * sin(TAU * _drib_t)
 	var s: float = 1.0 if side == "R" else -1.0
-	var local: Vector3 = right() * s * (0.27 + sway) * k + facing() * 0.07 * k
-	return global_position + local + Vector3(0, 0.78 * k, 0)
+	var local: Vector3 = right() * s * (0.27 + sway) * k + facing() * (0.18 + 0.10 * pace + 0.14 * pump) * k
+	return global_position + local + Vector3(0, (0.94 + 0.15 * pace + 0.14 * pump) * k, 0)
 
 
 ## Which hand dribbles: the one on the side he is moving toward. The change is
@@ -685,7 +687,14 @@ func _source_hand(side: String) -> Vector3:
 		var spot: Vector3 = _dribble_spot()
 		var mine: float = -1.0 if side == "R" else 1.0
 		spot = spot - Basis(Vector3.UP, _model.rotation.y) * Vector3(CourtDribble.LOCAL.x * -_ball_x * _model.scale.x, 0.0, 0.0) 			+ Basis(Vector3.UP, _model.rotation.y) * Vector3(CourtDribble.LOCAL.x * -mine * _model.scale.x, 0.0, 0.0)
-		spot.y = global_position.y + CourtDribble.sample(t["hand"], _dribble_phase(t)) * _model.scale.x
+		var phase := _dribble_phase(t)
+		var release := float(t.contact)
+		var flight := clampf((phase - release) / (1.0 - release), 0.0, 1.0)
+		# Curve describes the palm. The IK controls the wrist, one palm
+		# length behind it. Follow through, then lift to receive the ball.
+		spot -= facing() * (0.076 + 0.045 * sin(TAU * flight))
+		spot.y = global_position.y + CourtDribble.sample(t["hand"], phase) * _model.scale.x
+		spot.y += 0.018 - 0.055 * sin(TAU * flight)
 		return spot
 	var clip: String = _hands_clip()
 	var table: Dictionary = _hands_table().get(clip, {})
@@ -758,8 +767,8 @@ func _pick_gait(s: float) -> String:
 
 ## Forward gaits by speed, with a margin so he doesn't flicker between two.
 func _run_gait(s: float) -> String:
-	var order: Array[String] = ["Walk", "JogM", "Run", "Jog"]
-	var up: Array[float] = [1.75, 3.15, 4.45]  # speed to step up from each gait
+	var order: Array[String] = ["Walk", "JogM", "Jog"]
+	var up: Array[float] = [1.75, 3.45]  # speed to step up from each gait
 	var at: int = order.find(_gait)
 	var pick: int = 0
 	for i in up.size():

@@ -1,6 +1,6 @@
 extends RefCounted
 ## Builds the game arena: lighting, a regulation full court with both
-## baskets and painted lines, and stands with a crowd (one MultiMesh).
+## baskets and painted lines, and stands with the campus student section.
 ## Pure geometry; the court game owns all behavior.
 
 const HALF_W: float = 7.5
@@ -98,50 +98,29 @@ func _hoop(hz: float, dir: float) -> void:
 func _stands() -> void:
 	var seat: Color = Color(0.16, 0.18, 0.26)
 	var rows: int = 7
-	var xforms: Array[Transform3D] = []
-	var colors: Array[Color] = []
-	var palette: Array[Color] = [Color(0.12, 0.2, 0.42), Color(0.92, 0.72, 0.3), Color(0.92, 0.92, 0.9),
-		Color(0.3, 0.32, 0.36), Color(0.12, 0.2, 0.42), Color(0.92, 0.72, 0.3), Color(0.6, 0.16, 0.18)]
+	var seats: Array[Vector3] = []
 	for side: float in [-1.0, 1.0]:
 		for r in rows:
 			var x: float = side * (HALF_W + 2.6 + r * 0.85)
 			var y: float = 0.3 + r * 0.5
 			_box(Vector3(x, y / 2.0, 0), Vector3(0.85, y, BASELINE * 2 - 2), seat.lightened(r * 0.02))
+			_box(Vector3(x+side*0.30,y+0.37,0),Vector3(0.29,0.08,BASELINE*2-2),Color("263b64"))
 			var z: float = -BASELINE + 1.6
 			while z < BASELINE - 1.6:
 				if _rng.randf() < 0.85:
-					xforms.append(Transform3D(Basis(), Vector3(x + _rng.randf_range(-0.12, 0.12), y + 0.42, z)))
-					colors.append(palette[_rng.randi() % palette.size()])
-				z += 0.62
+					seats.append(Vector3(x + _rng.randf_range(-0.055, 0.055), y, z))
+				z += 0.78
 	for r in rows:
 		var zb: float = -(BASELINE + 2.6 + r * 0.85)
 		var yb: float = 0.3 + r * 0.5
 		_box(Vector3(0, yb / 2.0, zb), Vector3(HALF_W * 2 + 2, yb, 0.85), seat.lightened(r * 0.02))
+		_box(Vector3(0,yb+0.37,zb-0.30),Vector3(HALF_W*2+2,0.08,0.29),Color("263b64"))
 		var xb: float = -HALF_W
 		while xb < HALF_W:
 			if _rng.randf() < 0.85:
-				xforms.append(Transform3D(Basis(), Vector3(xb, yb + 0.42, zb + _rng.randf_range(-0.12, 0.12))))
-				colors.append(palette[_rng.randi() % palette.size()])
-			xb += 0.62
-	var mm: MultiMesh = MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	var cap: CapsuleMesh = CapsuleMesh.new()
-	cap.radius = 0.2
-	cap.height = 0.85
-	var cm: StandardMaterial3D = StandardMaterial3D.new()
-	cm.vertex_color_use_as_albedo = true
-	cm.roughness = 0.9
-	cap.material = cm
-	mm.mesh = cap
-	mm.instance_count = xforms.size()
-	for i in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
-		mm.set_instance_color(i, colors[i])
-	var crowd: MultiMeshInstance3D = MultiMeshInstance3D.new()
-	crowd.multimesh = mm
-	crowd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_root.add_child(crowd)
+				seats.append(Vector3(xb, yb, zb + _rng.randf_range(-0.055, 0.055)))
+			xb += 0.78
+	preload("res://scripts/court/student_section.gd").build(_root, seats, _rng)
 
 
 static func mat(c: Color, roughness: float = 0.8) -> StandardMaterial3D:

@@ -9,32 +9,32 @@
       "periods": ["morning"],
       "objective": "Meet your roommate, Jordan, on the quad",
       "lines": [
-        "Yo! You must be my roommate. Jordan Hayes, room 214, Hargrove Hall. Fair warning, the window side is spoken for.",
-        "I'm mid move-in and my mini-fridge is still sitting at the bottom of the Hargrove stairs. That thing weighs more than my whole scholarship."
+        "You’re in 214? I’m Jordan. I got here first, so I took the bed by the window.",
+        "Hey, before you go, can you grab the other end of my fridge? I got it as far as the stairs."
       ],
       "choices": [
         {
           "id": "help_unpack",
-          "label": "Grab the other end of the fridge",
+          "label": "Yeah. You walking backwards or am I?",
           "tags": ["social"],
           "duration_blocks": 1,
           "effects": { "energy": -10, "roommate_relationship": 14 },
-          "reaction": "It takes both of you, two water breaks, and one near-death experience on the stairs. By the time the fridge hums to life in 214, you know Jordan plays club volleyball, snores 'allegedly,' and his mom already texted him four times. The room feels like yours now."
+          "reaction": "I got backwards. Just tell me when we hit that last step. My mom already put a dent in this thing."
         },
         {
           "id": "catch_later",
-          "label": "Tell him you'll catch him later, you want to scope out campus first",
+          "label": "I’m gonna find my classes first. I’ll catch you later.",
           "tags": ["scholar"],
           "effects": { "roommate_relationship": -4, "academics": 2 },
-          "reaction": "\"Cold. Noted.\" He says it like a joke, but he hauls the fridge alone and claims the good desk."
+          "reaction": "Man, I just need five minutes. You know what? I’ll ask the guys next door."
         },
         {
           "id": "nap_first",
-          "label": "Beg off, the drive was brutal and you need a nap first",
+          "label": "I’ve been driving all night. I need to crash.",
           "tags": ["rest"],
           "duration_blocks": 1,
           "effects": { "energy": 15, "roommate_relationship": -8, "academics": -4 },
-          "reaction": "You wake up two hours later to a fully decorated half-room and a roommate who has clearly decided you're 'like that.' You feel great physically. Socially, you're starting from behind."
+          "reaction": "All right. Move your bags off the other bed first. I need somewhere to put my stuff."
         }
       ],
       "repeat_line": "Go get your bearings. I'll catch you back at Hargrove tonight, room 214."

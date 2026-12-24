@@ -64,6 +64,9 @@ func _ready() -> void:
 	_court = CourtScene.instantiate()
 	_court.scenario = CourtGame.demo_scenario()
 	add_child(_court)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("seed="):
+			_court._rng.seed = int(arg.substr(5))
 	process_physics_priority = -100  # inputs before the game reads them
 	var probe: Node = Node.new()
 	probe.process_priority = 1000
@@ -117,7 +120,9 @@ func _tap_all() -> void:
 
 
 func final_pose(a: Actor, sk: Skeleton3D) -> void:
-	_final[a] = {"R": _bm.arm(sk, "R"), "L": _bm.arm(sk, "L")}
+	_final[a] = {"ball": _court._reach.get("ball_at", _court._ball.position),
+		"tick": Engine.get_physics_frames(), "time": _court._reach.get("t", 0.0),
+		"R": _bm.arm(sk, "R"), "L": _bm.arm(sk, "L")}
 
 
 func _next_scenario() -> void:
@@ -208,14 +213,20 @@ func measure(_delta: float) -> void:
 	if not r.is_empty():
 		var rd: Actor = r["d"]
 		var fm: Dictionary = _final.get(rd, {})
-		var tt: float = float(r["t"])
+		var tt: float = float(fm.get("time", 0.0))
 		if tt >= CourtGame.SWIPE_HIT_T - 0.06 and tt <= CourtGame.SWIPE_HIT_T + 0.07:
 			# The closest the swinging palm gets to the ball around contact (the
 			# ball held where it was struck): the palm moves 7-8 m/s through it, so
 			# one frame's gap says little.
 			var ms: Dictionary = fm.get(str(r["side"]), {})
 			if not ms.is_empty():
-				var pbw: Dictionary = BodyMetrics.palm_on_ball(ms, r.get("ball_at", _court._ball.position), BALL_R)
+				# Skeleton callbacks can finish after the process probe. Use the
+				# ball sampled at the same instant as the measured palm.
+				var pbw: Dictionary = BodyMetrics.palm_on_ball(ms, fm.ball, BALL_R)
+				if OS.get_cmdline_user_args().has("trace"):
+					var mixed := BodyMetrics.palm_on_ball(ms, r.get("ball_at", _court._ball.position), BALL_R)
+					if mixed.gap < MISS_CLEAR_M and pbw.gap >= MISS_CLEAR_M:
+						print("ticks ",fm.tick," vs ",Engine.get_physics_frames()," mixed ",mixed.gap," same ",pbw.gap," scenario ",_si)
 				if float(pbw["gap"]) < _win_gap:
 					_win_gap = float(pbw["gap"])
 					_win_facing = float(pbw["facing"])

@@ -106,6 +106,9 @@ var _shot_wait: float = 0.0
 const BOARD_JUMP_TIME := 0.64
 var _board_jumps: Dictionary = {}
 var _secure_offset := Vector3.ZERO
+var _pickup := {}
+const GATHER_LEAD := 0.145
+const GATHER_SUPPORT := 0.235
 var _recovery_t := 0.0
 var _gather_from: Vector3 = Vector3.ZERO
 var _layup_air: bool = false
@@ -220,7 +223,7 @@ func _ready() -> void:
 	_opp_score = int(scenario.get("opp_score", 0))
 	_team = scenario.get("team", {"short": "NVS", "off": 55, "def": 55})
 	_opp = scenario.get("opponent", {})
-	Arena.new().build(self)
+	_build_arena()
 	_build_actors()
 	_build_ball()
 	_build_ui()
@@ -457,6 +460,7 @@ func _give_ball(a: Actor) -> void:
 	_holder = a
 	_last_pass_to = null
 	_ball_mode = "held"
+	_pickup.clear()
 	_hold_time = 0.0
 	_ai_decide = 0.18
 	_last_touch_team = 0
@@ -1439,6 +1443,14 @@ func _tick_loose_pickup(delta: float) -> void:
 		_holder = best
 		_last_touch_team = best.team
 		_start_secure(best)
+		# Preserve the actual wrists and ball velocity across the turnover.
+		# The near hand corrals it first, then the other closes around it.
+		var left := best.hand_position("L")
+		var right := best.hand_position("R")
+		_pickup = {"L": left + best.palm_offset("L"), "R": right + best.palm_offset("R"),
+			"Ln": best.palm_normal("L"), "Rn": best.palm_normal("R"), "from": _ball.position,
+			"velocity": _loose_vel.limit_length(3.5),
+			"lead": "L" if left.distance_to(_ball.position) < right.distance_to(_ball.position) else "R"}
 		best.release_swipe()
 
 
@@ -1772,7 +1784,7 @@ func _pose_all(delta: float = 1.0 / 60.0) -> void:
 			m.lean_goal = 0.12
 		elif _holder == _user and m != _pass_target and _openness(m) > 2.4 and _phase == Phase.LIVE:
 			m.elbow_up = true
-			m.hand("R", m.body_point(0.4, 0.3, 2.0), 0.9)  # calling for it: hand up, out in front
+			m.hand("R", m.body_point(0.55, 0.34, 1.78), 0.9)  # calling for it: hand up, out in front
 	_pose_release()
 	# Defense
 	var reach_d: Actor = _reach.get("d", null)
@@ -1781,6 +1793,9 @@ func _pose_all(delta: float = 1.0 / 60.0) -> void:
 		# small changes in spacing cannot repeatedly raise and lower the hips.
 		var ball_gap := d.flat().distance_to(Vector3(bp.x, 0.0, bp.z))
 		if _ball_mode == "secured" and d == _holder:
+			if not _pickup.is_empty():
+				_pose_pickup(d, bp)
+				continue
 			d.rebound_hands = true
 			d.rebound_fold = 1.0
 			d.pressure_stance = false
@@ -1976,6 +1991,10 @@ func _auto_user(delta: float) -> void:
 # Actors, ball, markers, camera
 # =============================================================================
 
+func _build_arena() -> void:
+	Arena.new().build(self)
+
+
 func _build_actors() -> void:
 	var actors: Node3D = Node3D.new()
 	actors.name = "Actors"
@@ -2067,7 +2086,30 @@ func _ring(c: Color, radius: float) -> MeshInstance3D:
 	return mi
 
 
+func _pose_pickup(d: Actor, bp: Vector3) -> void:
+	d.pressure_stance = false
+	_contest.erase(d)
+	d.contest_lift = 0.0
+	d.rebound_hands = true
+	d.rebound_fold = smoothstep(0.14, 0.44, _recovery_t)
+	d.crouch_goal = 0.45 * (1.0 - smoothstep(0.07, 0.38, _recovery_t))
+	for side: String in ["L", "R"]:
+		var lead: bool = side == _pickup.lead
+		var arrival := GATHER_LEAD if lead else GATHER_SUPPORT
+		var progress := smoothstep(0.0 if lead else 0.035, arrival, _recovery_t)
+		var start: Vector3 = _pickup[side]
+		var outward := d.right() if side == "R" else -d.right()
+		var radial := (outward + d.facing() * 0.42 + Vector3.UP * (0.25 if lead else -0.32)).normalized()
+		var cradle := Vector3.DOWN * (0.025 if lead else 0.055) * sin(PI * progress)
+		var point := start.lerp(bp + radial * BALL_FLOOR, progress) + cradle
+		var normal: Vector3 = _pickup[side + "n"]
+		normal = normal.slerp(-radial, progress).normalized()
+		d.hand(side, point - d.facing() * 0.065, 1.0)
+		d.palm_on(side, point, point + normal * BALL_FLOOR)
+
+
 func _start_secure(actor: Actor) -> void:
+	_pickup.clear()
 	var offset := _ball.position - actor.position
 	_secure_offset = Vector3(offset.dot(actor.right()), offset.y, offset.dot(actor.facing()))
 	_recovery_t = 0.0
@@ -2100,6 +2142,15 @@ func _update_ball(delta: float) -> void:
 			p.y = _flight_from.y + _flight_vy * air - 0.5 * SHOT_GRAVITY * air * air
 			_ball.position = p
 		"loose":
+			# A deflection toward a defender meets his body before the
+			# recovery timer expires. Shed incoming speed outside his ribs.
+			for defender: Actor in _defense:
+				var away := Vector3(_ball.position.x, 0, _ball.position.z) - defender.flat()
+				if away.length() < 0.30 and _ball.position.y > 0.60 and _ball.position.y < 1.48:
+					var n := away.normalized()
+					if _loose_vel.dot(n) < 0.0:
+						_loose_vel -= n * _loose_vel.dot(n) * 1.15
+						_loose_vel *= 0.52
 			_loose_vel.y -= 9.8 * delta
 			_ball.position += _loose_vel * delta
 			if _ball.position.y < 0.12:
@@ -2111,6 +2162,16 @@ func _update_ball(delta: float) -> void:
 				_loose_vel.z *= 0.82
 		"secured":
 			_recovery_t += delta
+			if not _pickup.is_empty():
+				# Ease out the incoming bounce, then tuck to the outside hip.
+				var t := _recovery_t
+				var coast := minf(t, 0.09)
+				var incoming: Vector3 = _pickup.from + _pickup.velocity * coast * (1.0 - coast / 0.18)
+				var sign_side := -1.0 if _pickup.lead == "L" else 1.0
+				var pocket := _holder.body_point(0.34, 0.095 * sign_side, _holder.shoulder_position("R").y - _holder.position.y - 0.34)
+				var path := smoothstep(0.045, 0.44, t)
+				_ball.position = incoming.lerp(pocket, path) + Vector3.DOWN * (0.065 * sin(PI * path))
+				return
 			var pocket := _holder.body_point(0.28, 0.0, _holder.shoulder_position("R").y - _holder.position.y - 0.28)
 			_ball.position = _holder.body_point(_secure_offset.z, _secure_offset.x, _secure_offset.y).lerp(pocket, smoothstep(0.0, 0.24, _recovery_t))
 		"dead":
