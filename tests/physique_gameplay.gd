@@ -27,7 +27,14 @@ func _ready() -> void:
 	var tick := 0
 	var trip := 0
 	var defended := false
+	var crossed := false
+	var retreat := false
+	var recovery := false
+	var bad_steps := 0
 	process_priority = 1000
+	if "clean" in OS.get_cmdline_user_args():
+		for layer in court.find_children("*", "CanvasLayer", true, false):
+			layer.visible = false
 	for frame in 970:
 		await get_tree().physics_frame
 		if last != court._phase:
@@ -66,10 +73,25 @@ func _ready() -> void:
 			if k in keys: Input.action_press(k)
 			elif Input.is_action_pressed(k): Input.action_release(k)
 		if last == court.Phase.LIVE:
+			# Seed 335 drives a right-to-left crossover and a defensive reversal.
+			# Inspect the ball actually drawn, in the handler's local frame.
+			if trip == 1 and player.ball_hit_floor and player._drib_side == "L":
+				var lateral: float = (court._ball.position - player.position).dot(player.right())
+				print("cross floor ", frame, " lateral m ", lateral)
+				crossed = absf(lateral) < 0.16
+			if court.defending and not player.pressure_stance:
+				var forward: float = player.vel.dot(player.facing())
+				if forward < -1.0 and absf(player.vel.dot(player.right())) < absf(forward) * 0.65:
+					retreat = true
+					if player._gait != "Backpedal": bad_steps += 1
+				if forward > 4.0:
+					recovery = true
+					if player._gait != "Jog": bad_steps += 1
 			max_speed = maxf(max_speed, player.vel.length())
 			gaits[player._gait] = int(gaits.get(player._gait,0)) + 1
 	print(GameState.physique," gaits ",gaits," speed ",max_speed," peak adjacent pitch change ",peak_curve," degrees, ",frames_measured," samples")
-	get_tree().quit(0 if trip >= 3 and defended and max_speed >= 4.0 and frames_measured > 250 and peak_curve <= 22.0 and gaits.has("Jog") and (gaits.has("SlideL") or gaits.has("SlideR") or gaits.has("Backpedal")) else 1)
+	print("cross ", crossed, " retreat ", retreat, " recovery ", recovery, " wrong steps ", bad_steps)
+	get_tree().quit(0 if crossed and retreat and recovery and bad_steps == 0 and trip >= 3 and defended and max_speed >= 4.0 and frames_measured > 250 and peak_curve <= 22.0 and gaits.has("Jog") and (gaits.has("SlideL") or gaits.has("SlideR") or gaits.has("Backpedal")) else 1)
 
 ## Camera only. Keep the ball, both athletes and enough court in view; lower
 ## and more lateral than the gameplay camera so the spine is visible.

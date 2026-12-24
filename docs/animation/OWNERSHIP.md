@@ -349,3 +349,28 @@ For a closer, unobscured spectator view, use the same recorded inputs with
 `--quit-after 850` before the scene path captures the 14-second excerpt
 covering the first two offensive actions. This only changes the test lens
 and hides the HUD; it does not change live court simulation or inputs.
+
+### Yard crossover and recovery benchmark
+
+Run tests/physique_gameplay.tscn at fixed 60 fps, optionally with -- muscular
+or -- clean for HUD-free capture. No new joint writers. CourtActor commits a
+pending hand switch as the ball leaves contact. The two existing IK targets
+trade weights during flight. Ball prediction uses the same lateral progress.
+A locked defender selects footwork from relative travel even outside pressure
+range. Keep the retreat through the plant and release Walk when already at
+Jog speed. The pressure radius still controls stance arms.
+
+Seed 335 acceptance checks: the first left transfer must bounce within 16 cm
+of the body midline, a retreat over 1 m/s outside pressure with lateral speed
+below 65% of retreat speed must backpedal, and forward recovery over 4 m/s
+must jog. Require all three events. Prior build f5d8da2 failed at frame 246
+(27.3 cm) and 432 (forward walk). Both physiques now measure 8.0 cm and no
+mismatched recovery steps. These are local thresholds, not PS2 measurements.
+The gym fixture now has 549 live frames and ends 67–66 for both physiques.
+The second shot position changes by frame 815. Treat this as a gameplay
+change pending review. Do not infer parity from test results.
+
+External viewing targets: ESPN NBA 2K5 (youtube.com/watch?v=ZoROg5K3v5c&t=470s)
+and NBA Live 2005 (youtube.com/watch?v=lleav7IRNVc&t=404s). Review the full
+drive, change of hand, retreat and first recovery stride at normal speed.
+The PS2 video streams could not be visually verified during this iteration.

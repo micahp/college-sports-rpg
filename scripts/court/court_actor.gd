@@ -155,8 +155,10 @@ var _hand_hi: Dictionary = {"R": 1.0, "L": 1.0}
 var _hand_prev: float = 0.0
 var _hand_rising: bool = false
 var _drib_side: String = "R"  # the hand that has the ball
-var _drib_pending: String = "R"  # the hand he wants it in; applied at the next bounce
+var _drib_pending: String = "R"  # the hand he wants it in; committed at release
 var _role: Dictionary = {"R": 1.0, "L": 0.0}  # 1 = dribbling hand, 0 = free hand
+var _crossing := false
+var _in_contact := false
 var _ball_x: float = -1.0  # -1 = ball on his right, +1 = on his left (smoothed)
 var _free_t: float = 0.0
 var _hand_still: float = 0.0
@@ -479,8 +481,16 @@ func animate(delta: float) -> void:
 	# finish and starts the new clip at the same point in the stride.
 	_switch_wait = maxf(0.0, _switch_wait - delta)
 	var gait: String = _pick_gait(s)
-	# On a possession change the runner can already be shuffling while
-	# the carry layer fades. Don't finish a forward stride across that plant.
+	# Do not spend a full blend in Idle at a planted reversal.
+	if _gait == "Backpedal" and face_lock and not _braking and s < 0.35:
+		gait = _gait
+	# A defender accelerating out of a plant can outrun the entire
+	# walking clip during a blend. Skip the intermediate jog in that case.
+	if face_lock and team == 1 and _gait == "Walk" and gait == "Jog":
+		_switch_wait = 0.0
+	if _gait == "Backpedal" and gait in ["Walk", "JogM", "Jog"]:
+		_switch_wait = 0.0
+	# Do not finish a forward stride across a defensive plant.
 	if _carry > 0.0 and gait != _gait and gait in ["SlideL", "SlideR"]:
 		_switch_wait = 0.0
 	if gait != _gait and (_switch_wait <= 0.0 or _gait == ""):
@@ -553,7 +563,7 @@ func dribble_ball(_delta: float, floor_y: float) -> Vector3:
 	ball_hit_floor = _dphase_prev < bounce and phase >= bounce
 	_dphase_prev = phase
 	var k: float = _model.scale.x
-	var p: Vector3 = _dribble_spot()
+	var p := _dribble_spot(_flight_side(t, phase))
 	var y: float = CourtDribble.sample(t["ball"], phase)
 	p.y = floor_y - CourtDribble.RADIUS + maxf(CourtDribble.RADIUS, y * k)
 	return p
@@ -619,19 +629,36 @@ func _free_hand(side: String = "L") -> Vector3:
 	return global_position + local + Vector3(0, (0.94 + 0.15 * pace + 0.14 * pump) * k, 0)
 
 
-## Which hand dribbles: the one on the side he is moving toward. The change is
-## made at a bounce, while the ball is off the hand, and the arms then trade
-## roles over a quarter of a second.
-func _update_dribble_side(delta: float) -> void:
-	var lat: float = vel.dot(right())
-	var fwd: float = vel.dot(facing())
-	if absf(lat) > 0.9 and absf(lat) > absf(fwd) * 0.35:
+## Commit at release. The ball travels across the body during both legs
+## of the flight, and the receiving hand is ready before the catch.
+func _update_dribble_side(_delta: float) -> void:
+	if not has_ball:
+		_crossing = false
+		_in_contact = false
+		_drib_pending = _drib_side
+		return
+	var lat := vel.dot(right())
+	if absf(lat) > maxf(0.9, absf(vel.dot(facing())) * 0.35):
 		_drib_pending = "R" if lat > 0.0 else "L"
-	if _drib_pending != _drib_side and (ball_hit_floor or _drib_w < 0.5):
+	var curve := _dribble_curve()
+	var phase := _dribble_phase(curve)
+	if phase < float(curve.contact):
+		_crossing = false
+	elif _in_contact and _drib_pending != _drib_side:
 		_drib_side = _drib_pending
-	for side: String in ["R", "L"]:
-		_role[side] = move_toward(float(_role[side]), 1.0 if side == _drib_side else 0.0, delta * 5.0)
-	_ball_x = move_toward(_ball_x, -1.0 if _drib_side == "R" else 1.0, delta * 9.0)
+		_crossing = true
+	_in_contact = phase < float(curve.contact)
+	_ball_x = _flight_side(curve, phase)
+	_role["L"] = smoothstep(-0.8, 0.8, _ball_x)
+	_role["R"] = 1.0 - float(_role["L"])
+
+
+func _flight_side(curve: Dictionary, phase: float) -> float:
+	var target := -1.0 if _drib_side == "R" else 1.0
+	if not _crossing or phase < float(curve.contact):
+		return target
+	var travel := inverse_lerp(float(curve.contact), 1.0, phase)
+	return lerpf(-target, target, travel)
 
 
 ## Where a hand goes while he has the ball: on the dribble curve if it is the
@@ -645,10 +672,10 @@ func _dribble_hand(side: String) -> Vector3:
 	return free.lerp(spot, role) if role < 0.999 else spot
 
 
-func _dribble_spot() -> Vector3:
+func _dribble_spot(side_x: float = _ball_x) -> Vector3:
 	var k: float = _model.scale.x
 	var ahead: float = CourtDribble.LOCAL.z + 0.045 * Vector2(vel.x, vel.z).length()
-	var local: Vector3 = Vector3(CourtDribble.LOCAL.x * -_ball_x * k, 0.0, ahead * k)
+	var local: Vector3 = Vector3(CourtDribble.LOCAL.x * -side_x * k, 0.0, ahead * k)
 	return global_position + Basis(Vector3.UP, _model.rotation.y) * local
 
 
@@ -753,7 +780,7 @@ func _pick_gait(s: float) -> String:
 		# Finish the moving stride, then blend to the standing pose through
 		# the last braking step. Cycling through slower clips resets the feet.
 		return "Idle" if s < 1.8 else _gait
-	if pressure_stance and face_lock and team == 1:
+	if face_lock and team == 1:
 		# Defending: he faces his man, so pick by which way he is moving.
 		var lat: float = vel.dot(right())
 		var fwd: float = vel.dot(facing())
